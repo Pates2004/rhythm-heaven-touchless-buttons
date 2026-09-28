@@ -18,16 +18,20 @@ not a tested final release.
 
 On the bundled DeSmuME key mapping, DS `A+B` is `X+Z` on the keyboard.
 
-The game-action audit only confirms frame-sampled responses, not that every
-game will award a successful score for every required action. Both `X` and
-`Y` currently synthesize a rightward flick, while `A` and `B` synthesize a
-center tap or hold. No separate reverse/vertical/rubbing gesture is mapped
-to those four face buttons. See the limitations in `README.md`.
+During minigames, A/B/X/Y and the D-pad follow the original Skelux Touchless
+input handler. They are not interchangeable with the menu commands: B backs
+out in menus but keeps its native Touchless action during a game. The earlier
+patch that synthesized a center tap on A/B and the same rightward flick on
+both X/Y has been removed from gameplay. The new-save introduction keeps
+button-generated inputs until Game Select appears; result screens also use
+menu-style input, so A/B work there. The game's original Touchless behavior
+still needs score-level testing for each required action.
 
 The action-reference audit found that Love Lizards, Love Lab and segments
-of Remixes 3, 4 and 10 require a slide. Neither `X` nor `Y` currently
-performs one. Touch still works when unlocked, but button-only completion
-of these actions is not verified.
+of Remixes 3, 4 and 10 require a slide. No new slide button mapping has been
+invented; the original Touchless controls are retained. Touch still works
+when unlocked, but scored button-only completion of these actions is not
+verified.
 
 ## Title and saves
 

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CLEAN_ROM = ROOT / "Rhythm Heaven (USA).nds"
 TOUCHLESS_ROM = ROOT / "Rhythm Heaven Touchless.nds"
 PPF_PATCH = ROOT / "research" / "rhtl_patch" / "ROM Patch" / "RHTL_GPSI.ppf"
-OUT_ROM = ROOT / "Rhythm Heaven Touchless Buttons.nds"
+OUT_ROM = ROOT / "installfiles" / "Rhythm Heaven Touchless Buttons.nds"
 
 CLEAN_SHA1 = "1a941fb6d518a0f74ade8a119bf632851c3d800a"
 TOUCHLESS_SHA1 = "0f48f2560f48aa0b341325b6a723fbb9455b183b"
@@ -669,11 +669,6 @@ def apply_button_menu_patch(rom: bytearray) -> None:
     restore_original_guard = assemble(0x02038070, "bne 0x020380a4")
     write_arm9(rom, 0x02038070, restore_original_guard)
 
-    # Keep the original Touchless D-pad gameplay path, but do not emit a
-    # simultaneous pad event for buttons that now synthesize touch gestures.
-    write_arm9(rom, 0x02038080, assemble(0x02038080, "ands r0, r0, #0x20"))
-    write_arm9(rom, 0x020380B0, (0x000000C0).to_bytes(4, "little"))
-
     hook_touch_event = assemble(
         0x020380C0,
         """
@@ -726,11 +721,6 @@ def apply_button_menu_patch(rom: bytearray) -> None:
 
     title_touch_read_branch = assemble(0x020063FC, "bl 0x02005f98")
     write_arm9(rom, 0x020063FC, title_touch_read_branch)
-
-    # Synthetic ABXY samples must enter the gesture recognizer as touch input,
-    # not as the simultaneous pad code returned by func_02003508.
-    touch_gesture_pad_filter = assemble(0x0200643C, "mov r0, #0")
-    write_arm9(rom, 0x0200643C, touch_gesture_pad_filter)
 
     branch_to_touch_state = assemble(0x02005EA0, "b 0x02038140")
     write_arm9(rom, 0x02005EA0, branch_to_touch_state)
@@ -1316,6 +1306,7 @@ def apply_game_select_patch(rom: bytearray) -> None:
 
         ldr r1, action_mask
         ldr r2, [r1]
+        bic r2, r2, #0x10000
         orr r2, r2, #0x6000
         str r2, [r1]
 
@@ -1726,7 +1717,7 @@ def apply_game_select_patch(rom: bytearray) -> None:
     write_overlay(rom, 18, 0x0228ACAC, game_select_update_hook)
 
 
-def apply_extra_menu_patches(rom: bytearray) -> None:
+def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     extension_address = ARM9_EXTENSION_RAM
     shared_state = bytes(8)
     touch_event_dispatch_address = extension_address + len(shared_state)
@@ -2587,6 +2578,10 @@ def apply_extra_menu_patches(rom: bytearray) -> None:
         str r6, [r5]
 
         ldr r0, [r4, #0xbb4]
+        cmp r0, #0
+        ldreq r6, [r5]
+        biceq r6, r6, #0x10000
+        streq r6, [r5]
         ldr r5, last_state
         ldr r2, [r5]
         cmp r0, r2
@@ -2602,6 +2597,19 @@ def apply_extra_menu_patches(rom: bytearray) -> None:
     state_ready:
         ldr r5, key_state
         ldrh r1, [r5, #2]
+        cmp r0, #6
+        bne check_key_change
+        tst r1, #1
+        beq check_key_change
+        ldr r2, [r4, #0xc84]
+        cmp r2, #0
+        bne check_key_change
+        ldr r5, action_mask
+        ldr r2, [r5]
+        orr r2, r2, #0x10000
+        str r2, [r5]
+
+    check_key_change:
         ldr r6, last_key
         ldrh r7, [r6]
         cmp r1, r7
@@ -3323,15 +3331,16 @@ def apply_extra_menu_patches(rom: bytearray) -> None:
 
         ldr r3, key_state
         ldrh r2, [r3]
-        tst r2, #4
-        beq button_actions
         ldr r1, menu_mask
         ldr r1, [r1]
         tst r1, #0x2000
-        bne event_done
-        b 0x02053154
+        bne button_actions
+        tst r1, #0x10000
+        beq original_touchless_event
 
     button_actions:
+        tst r2, #4
+        bne event_done
         adr r12, flick_phase
         ldrh r1, [r12, #2]
         cmp r1, #2
@@ -3420,6 +3429,12 @@ def apply_extra_menu_patches(rom: bytearray) -> None:
         ldrh r0, [sp, #4]
         b 0x02006418
 
+    original_touchless_event:
+        tst r2, #4
+        bne 0x02053154
+        ldr r1, guard_state
+        b 0x020380c4
+
     flick_phase:
         .hword 0
         .hword 0
@@ -3447,6 +3462,139 @@ def apply_extra_menu_patches(rom: bytearray) -> None:
         """,
     )
 
+    # Keep the native instruction sequence, relocating its PC-relative literals.
+    # Its former address holds the menu, lock and Select handlers.
+    native_touch_state_address = button_touch_helpers_address + len(button_touch_helpers)
+    native_touch_state = assemble(
+        native_touch_state_address,
+        """
+        mov r1, #0
+        ldr r3, guard_state
+        ldr r3, [r3]
+        cmp r3, #0
+        mov r2, #0x80
+        bne 0x02005ea4
+        ldr r3, key_state
+        ldrh r4, [r3, #2]
+        ldr r12, action_mask
+        ands r4, r4, r12
+        bne set_touch
+        ldrh r3, [r3]
+        ands r4, r3, #0x1700
+        movne r2, #0xc0
+        bne set_touch
+        ldr r4, action_mask
+        ands r4, r3, r4
+        beq 0x02005ea4
+        ldrh r2, [r0, #0x2c]
+        cmp r2, #0xc0
+        moveq r2, #0x40
+
+    set_touch:
+        mov r1, #1
+        str r1, [r0, #0x18]
+        strh r2, [r0, #0x2c]
+        mov r2, #0x60
+        strh r2, [r0, #0x2e]
+        b 0x02005ebc
+
+    guard_state:
+        .word 0x0226403c
+    key_state:
+        .word 0x02053610
+    action_mask:
+        .word 0x000008e3
+        """,
+    )
+    state_mode_router_address = native_touch_state_address + len(native_touch_state)
+    state_mode_router = assemble(
+        state_mode_router_address,
+        f"""
+        ldrh r1, [r3, #2]
+        tst r12, #0x2000
+        bne 0x02038170
+        tst r12, #0x10000
+        bne 0x02038170
+        b 0x{native_touch_state_address:08x}
+        """,
+    )
+    pad_code_router_address = state_mode_router_address + len(state_mode_router)
+    pad_code_router = assemble(
+        pad_code_router_address,
+        """
+        ldr r2, action_mask
+        ldr r2, [r2]
+        tst r2, #0x2000
+        bne menu_pad
+        tst r2, #0x10000
+        bne menu_pad
+        b 0x02003508
+
+    menu_pad:
+        mov r0, #0
+        bx lr
+
+    action_mask:
+        .word 0x0203812c
+        """,
+    )
+    menu_guard_address = pad_code_router_address + len(pad_code_router)
+    menu_guard = assemble(
+        menu_guard_address,
+        """
+        push {r1}
+        ldr r1, action_mask
+        ldr r1, [r1]
+        tst r1, #0x2000
+        tsteq r1, #0x10000
+        movne r1, #0x20
+        moveq r1, #0x22
+        ands r0, r0, r1
+        pop {r1}
+        b 0x02038084
+
+    action_mask:
+        .word 0x0203812c
+        """,
+    )
+    menu_pad_mask_address = menu_guard_address + len(menu_guard)
+    menu_pad_mask = assemble(
+        menu_pad_mask_address,
+        """
+        ldr r1, action_mask
+        ldr r1, [r1]
+        tst r1, #0x2000
+        tsteq r1, #0x10000
+        ldrne r1, menu_mask
+        ldreq r1, native_mask
+        b 0x02038090
+
+    action_mask:
+        .word 0x0203812c
+    menu_mask:
+        .word 0x000000c0
+    native_mask:
+        .word 0x000008c1
+        """,
+    )
+    result_menu_address = menu_pad_mask_address + len(menu_pad_mask)
+    result_menu = assemble(
+        result_menu_address,
+        """
+        push {r3, r12}
+        ldr r3, action_mask
+        ldr r12, [r3]
+        orr r12, r12, #0x10000
+        str r12, [r3]
+        pop {r3, r12}
+        push {r3, r4, r5, lr}
+        b 0x02287664
+
+    action_mask:
+        .word 0x0203812c
+        """,
+    )
+
     extension = (
         shared_state
         + touch_event_dispatch
@@ -3461,6 +3609,12 @@ def apply_extra_menu_patches(rom: bytearray) -> None:
         + pause_helper
         + pause_select
         + button_touch_helpers
+        + native_touch_state
+        + state_mode_router
+        + pad_code_router
+        + menu_guard
+        + menu_pad_mask
+        + result_menu
     )
     expected_address = install_arm9_extension(rom, extension)
     if expected_address != extension_address:
@@ -3523,7 +3677,28 @@ def apply_extra_menu_patches(rom: bytearray) -> None:
     button_touch_event_hook = assemble(
         0x020380C0, f"b 0x{button_touch_event_address:08x}"
     )
+    write_arm9(rom, 0x020380C4, native_event_tail)
     write_arm9(rom, 0x020380C0, button_touch_event_hook)
+    write_arm9(
+        rom, 0x0203816C,
+        assemble(0x0203816C, f"b 0x{state_mode_router_address:08x}"),
+    )
+    write_arm9(
+        rom, 0x0200643C,
+        assemble(0x0200643C, f"bl 0x{pad_code_router_address:08x}"),
+    )
+    write_arm9(
+        rom, 0x02038080,
+        assemble(0x02038080, f"b 0x{menu_guard_address:08x}"),
+    )
+    write_arm9(
+        rom, 0x0203808C,
+        assemble(0x0203808C, f"b 0x{menu_pad_mask_address:08x}"),
+    )
+    write_overlay(
+        rom, 20, 0x02287660,
+        assemble(0x02287660, f"b 0x{result_menu_address:08x}"),
+    )
 
 
 def main() -> None:
@@ -3574,11 +3749,15 @@ def main() -> None:
         ppf_changed = apply_ppf3(rom, ppf_bytes)
         base_desc = f"clean USA + Touchless PPF ({clean_hash})"
 
+    native_event_tail = bytes(
+        rom[arm9_offset(0x020380C4) : arm9_offset(0x0203812C)]
+    )
     apply_button_menu_patch(rom)
     apply_game_select_patch(rom)
-    apply_extra_menu_patches(rom)
+    apply_extra_menu_patches(rom, native_event_tail)
     apply_title_prompt_patch(rom)
 
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_bytes(rom)
     print(f"Wrote: {output_path}")
     print(f"Base: {base_desc}")

@@ -54,7 +54,12 @@ def main() -> None:
         if mem.read_long(scene[0] + 0x118C):
             press(emu, Keys.KEY_B, hold=8, after=240)
         assert not mem.read_long(scene[0] + 0x118C), 'Game description did not close'
-        assert mem.read_long(0x0228F20C) == 2, 'Expected Glee Club to be selected'
+        for _ in range(55):
+            if mem.read_long(0x0228F20C) == 2:
+                break
+            press(emu, Keys.KEY_RIGHT, hold=2, after=16)
+        else:
+            raise AssertionError('Glee Club was not reachable with the D-pad')
 
         before = updates[0]
         press(emu, Keys.KEY_L, Keys.KEY_R, hold=8, after=20)

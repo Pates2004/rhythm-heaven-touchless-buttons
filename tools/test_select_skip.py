@@ -21,6 +21,7 @@ def main() -> None:
     parser.add_argument("--touch-x", type=int, default=240)
     parser.add_argument("--touch-y", type=int, default=33)
     parser.add_argument("--no-refresh", action="store_true")
+    parser.add_argument("--save-after-select", type=Path)
     args = parser.parse_args()
 
     rom = args.rom.resolve()
@@ -48,6 +49,10 @@ def main() -> None:
         press(emu, Keys.KEY_SELECT, hold=8, after=180)
         select_result = emu.screenshot()
         select_mask = emu.memory.unsigned.read_long(ACTION_MASK)
+        if args.save_after_select:
+            destination = args.save_after_select.resolve()
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            emu.savestate.save_file(str(destination))
 
         load()
         touch(emu, args.touch_x, args.touch_y, hold=8, after=180)

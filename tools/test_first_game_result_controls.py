@@ -20,6 +20,7 @@ def main() -> None:
     parser.add_argument("rom", type=Path)
     parser.add_argument("tutorial_state", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument('--probe-button-flag', action='store_true')
     args = parser.parse_args()
     rom = args.rom.resolve()
     output = args.output.resolve()
@@ -51,6 +52,9 @@ def main() -> None:
         for name, key in (("a", Keys.KEY_A), ("b", Keys.KEY_B)):
             emu.savestate.load_file(str(result_state))
             emu.volume_set(0)
+            if args.probe_button_flag:
+                mask = emu.memory.unsigned.read_long(0x0203812C)
+                emu.memory.write_long(0x0203812C, mask | 0x10000)
             press(emu, key, hold=8, after=360)
             assert has_overlay(emu, rom, 14), f"{name.upper()} did not close the score"
             press(emu, Keys.KEY_B, hold=8, after=360)

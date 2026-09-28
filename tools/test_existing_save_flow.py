@@ -102,7 +102,8 @@ def main() -> None:
             print(
                 f"step={step:02d} overlays={overlays} "
                 f"scene=0x{scene[0]:08x} save=0x{save_scene[0]:08x} "
-                f"save_state={emu.memory.unsigned.read_long(save_scene[0] + 0xBB4) if save_scene[0] else -1}"
+                f"save_state={emu.memory.unsigned.read_long(save_scene[0] + 0xBB4) if save_scene[0] else -1} "
+                f"input_mask=0x{emu.memory.unsigned.read_long(0x0203812C):08x}"
             )
             emu.screenshot().save(
                 output.with_name(output.name + f"_step_{step:02d}.png")

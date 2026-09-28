@@ -28,6 +28,8 @@ def main() -> None:
     emu = DeSmuME()
     scenes = {"save": 0, "practice": 0, "games": 0}
     practice_signals: list[int] = []
+    onboarding_mode_seen: set[int] = set()
+    yes_calls = [0]
     try:
         emu.open(str(rom))
         emu.volume_set(0)
@@ -45,6 +47,16 @@ def main() -> None:
         emu.memory.register_exec(PRACTICE_UPDATE, capture_scene("practice"))
         emu.memory.register_exec(GAME_SELECT_UPDATE, capture_scene("games"))
         emu.memory.register_exec(PRACTICE_SIGNAL, capture_signal)
+        emu.memory.register_exec(
+            0x02053184,
+            lambda _address, _size: onboarding_mode_seen.add(
+                emu.memory.unsigned.read_long(0x0203812C) & 0x16000
+            ),
+        )
+        emu.memory.register_exec(
+            0x02287460,
+            lambda _address, _size: yes_calls.__setitem__(0, yes_calls[0] + 1),
+        )
         mem = emu.memory.unsigned
 
         for _ in range(2400):
@@ -75,7 +87,11 @@ def main() -> None:
             if scenes["practice"]:
                 break
         else:
-            raise AssertionError("Buttons did not reach mandatory practice")
+            raise AssertionError(
+                f'Buttons did not reach mandatory practice: '
+                f'yes_calls={yes_calls[0]} modes={sorted(onboarding_mode_seen)} '
+                f'current=0x{mem.read_long(0x0203812C):08x}'
+            )
         assert scenes["games"] == 0, "Test skipped mandatory practice"
         print(f"practice_reached=ok intro_steps={step}", flush=True)
 
