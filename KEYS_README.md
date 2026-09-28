@@ -13,9 +13,21 @@ not a tested final release.
 | `A+B` | Leave the title screen by pressing both at once. This is only a title-screen shortcut; `Start` is not an alternative. |
 | `Select` | Use a visible Skip control during a tutorial. In ordinary menus it is ignored; in a pause with a tutorial skip available, it resumes via Skip. It does not bypass all mandatory practice. |
 | `L+R` | Toggle the physical touchscreen lock. While locked, physical touch is ignored. |
+| `L` / `R` separately | Remain available to game code. In Rockers 2, hold `A`, then press `R` to visibly bend the held note. Other guitar actions are not yet certified. |
 | `Start` | Pause a running minigame where the original game supports it. It is not a global shortcut. |
 
 On the bundled DeSmuME key mapping, DS `A+B` is `X+Z` on the keyboard.
+
+The game-action audit only confirms frame-sampled responses, not that every
+game will award a successful score for every required action. Both `X` and
+`Y` currently synthesize a rightward flick, while `A` and `B` synthesize a
+center tap or hold. No separate reverse/vertical/rubbing gesture is mapped
+to those four face buttons. See the limitations in `README.md`.
+
+The action-reference audit found that Love Lizards, Love Lab and segments
+of Remixes 3, 4 and 10 require a slide. Neither `X` nor `Y` currently
+performs one. Touch still works when unlocked, but button-only completion
+of these actions is not verified.
 
 ## Title and saves
 
