@@ -66,6 +66,9 @@ def main() -> None:
         assert 0x02000000 <= scene[0] < 0x02400000, "Save scene was not found"
 
         mem = emu.memory.unsigned
+        assert not mem.read_long(0x0203812C) & 0x20000, (
+            'The title-only chord suppression leaked into Save Select'
+        )
 
         def state() -> int:
             return mem.read_long(scene[0] + 0xBB4)
@@ -114,15 +117,19 @@ def main() -> None:
             assert slot_cursor() == expected
             assert (0, 0x35) in sounds[before_sounds:], "Missing slot cursor sound"
 
+        before_sounds = len(sounds)
         press(emu, Keys.KEY_A, after=180)
         assert state() == 4, f"A did not open the name grid: state={state()}"
+        assert (0, 0x24) in sounds[before_sounds:], 'Missing save confirm cue'
         if args.grid_state:
             destination = args.grid_state.resolve()
             destination.parent.mkdir(parents=True, exist_ok=True)
             emu.savestate.save_file(str(destination))
 
+        before_sounds = len(sounds)
         press(emu, Keys.KEY_B, after=240)
         assert state() == 0, f"B did not return to save slots: state={state()}"
+        assert (0, 0x23) in sounds[before_sounds:], 'Missing save cancel cue'
 
         press(emu, Keys.KEY_A, after=180)
         assert state() == 4

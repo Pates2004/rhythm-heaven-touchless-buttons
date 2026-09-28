@@ -72,7 +72,7 @@ def main() -> None:
         )
         assert locked_mask & 0x8000
         assert locked_touch_changed == 0
-        assert locked_sound and locked_sound[-1] == (0, 0x36)
+        assert locked_sound and locked_sound[-1] == (0, 0x24)
 
         press(emu, Keys.KEY_L, Keys.KEY_R, hold=8, after=20)
         unlocked_mask = emu.memory.unsigned.read_long(ACTION_MASK)
@@ -96,7 +96,7 @@ def main() -> None:
         )
         assert not unlocked_mask & 0x8000
         assert unlocked_again_changed > 0
-        assert unlocked_sound and unlocked_sound[-1] == (0, 0x35)
+        assert unlocked_sound and unlocked_sound[-1] == (0, 0x23)
     finally:
         emu.volume_set(0)
         emu.destroy()

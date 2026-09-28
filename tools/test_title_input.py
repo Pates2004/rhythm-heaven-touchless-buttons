@@ -41,6 +41,8 @@ def main() -> None:
     parser.add_argument("--max-boot-frames", type=int, default=2400)
     parser.add_argument("--settle-frames", type=int, default=180)
     parser.add_argument("--after-frames", type=int, default=360)
+    parser.add_argument('--trace-sounds', action='store_true')
+    parser.add_argument('--ab-hold', type=int, default=1)
     parser.add_argument("--slide-axis", choices=("x", "y"), default="x")
     parser.add_argument("--slide-fixed", type=int, default=96)
     parser.add_argument("--slide-start", type=int, default=112)
@@ -49,8 +51,9 @@ def main() -> None:
     parser.add_argument("--slide-hold", type=int, default=1)
     parser.add_argument('--slide-start-hold', type=int, default=13)
     args = parser.parse_args()
-    if args.slide_step <= 0 or args.slide_hold <= 0 or args.slide_start_hold < 0:
-        parser.error("slide step and hold must be positive")
+    if (args.slide_step <= 0 or args.slide_hold <= 0
+            or args.slide_start_hold < 0 or args.ab_hold <= 0):
+        parser.error('Slide step and both hold durations must be valid')
     if args.input == "slide":
         variable_limit, fixed_limit = (255, 191) if args.slide_axis == "x" else (191, 255)
         if (
@@ -66,9 +69,35 @@ def main() -> None:
     emu = DeSmuME()
     touch_samples: list[tuple[int, tuple[int, ...], tuple[int, ...]]] = []
     title_events: list[tuple[int, int, int, int, int]] = []
+    sound_calls: list[tuple[str, int, int, int, int]] = []
+    mask_writes: list[tuple[str, int, int]] = []
+    sound_phase = ['boot']
     try:
         emu.open(str(args.rom.resolve()))
         emu.volume_set(0)
+
+        if args.trace_sounds:
+            def capture_sound(_address: int, _size: int) -> None:
+                registers = emu.memory.register_arm9
+                sound_calls.append((
+                    sound_phase[0],
+                    registers.r0 & 0xFFFFFFFF,
+                    registers.r1 & 0xFFFFFFFF,
+                    registers.r14 & 0xFFFFFFFF,
+                    emu.memory.unsigned.read_long(0x0203812C),
+                ))
+
+            emu.memory.register_exec(0x0200C320, capture_sound)
+
+            def capture_mask(_address: int, _size: int) -> None:
+                if len(mask_writes) < 60:
+                    mask_writes.append((
+                        sound_phase[0],
+                        emu.memory.get_next_instruction(),
+                        emu.memory.unsigned.read_long(0x0203812C),
+                    ))
+
+            emu.memory.register_write(0x0203812C, capture_mask, size=4)
 
         exec_counts = {
             0x02000EF8: 0,
@@ -115,12 +144,17 @@ def main() -> None:
         before = read_state(emu)
         counts_before = dict(exec_counts)
         emu.screenshot().save(output.with_name(output.name + "_before.png"))
+        sound_calls.clear()
+        mask_writes.clear()
+        sound_phase[0] = 'input'
 
         scan_hit = None
         if args.input == "ab":
             ab = keymask(Keys.KEY_A) | keymask(Keys.KEY_B)
             emu.input.keypad_update(ab)
-            emu.cycle(with_joystick=False)
+            for frame in range(args.ab_hold):
+                sound_phase[0] = f'ab_{frame}'
+                emu.cycle(with_joystick=False)
             pressed = read_state(emu)
             emu.input.keypad_rm_key(ab)
         elif args.input == "touch":
@@ -155,6 +189,7 @@ def main() -> None:
                     if args.slide_axis == "x"
                     else (args.slide_fixed, variable)
                 )
+                sound_phase[0] = f'slide_{x}_{y}'
                 emu.input.touch_set_pos(x, y)
                 hold_frames = (args.slide_start_hold if sample_index == 0
                                and args.slide_start_hold else args.slide_hold)
@@ -165,6 +200,7 @@ def main() -> None:
                     print(f"slide_at={x},{y} state={current[:5]}", flush=True)
                 previous = current
             emu.input.touch_release()
+            sound_phase[0] = 'release'
             emu.cycle(with_joystick=False)
             pressed = read_state(emu)
         elif args.input == "start":
@@ -197,6 +233,7 @@ def main() -> None:
             emu.cycle(with_joystick=False)
             pressed = read_state(emu)
 
+        sound_phase[0] = 'after'
         transitions: list[tuple[int, tuple[int, ...]]] = []
         previous = pressed
         for frame in range(args.after_frames):
@@ -207,6 +244,15 @@ def main() -> None:
             previous = current
 
         after = read_state(emu)
+        if args.trace_sounds and args.input == 'ab':
+            assert sum(call[2] == 0x3B for call in sound_calls) == 1, (
+                f'A+B must play the successful-slide cue once: '
+                f'{sound_calls} mask_writes={mask_writes}'
+            )
+        if args.trace_sounds and args.input == 'slide':
+            assert any(call[2] == 0x3B for call in sound_calls), (
+                f'Title slide did not play its success cue: {sound_calls}'
+            )
         if args.input == 'slide':
             print(f'title_events={title_events[:20]}...{title_events[-8:]}',
                   flush=True)
@@ -253,6 +299,8 @@ def main() -> None:
         print("arm9=" + " ".join(f"r{i}=0x{regs[i]:08x}" for i in range(16)))
         print(f"keypad=0x{emu.input.keypad_get():04x}")
         print(f"touch_samples={touch_samples}")
+        if args.trace_sounds:
+            print(f'sound_calls={sound_calls[:80]} total={len(sound_calls)}')
         print("transitions:")
         for frame, state in transitions[:80]:
             print(f"  +{frame}: {state}")

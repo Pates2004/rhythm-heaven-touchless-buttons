@@ -34,6 +34,10 @@ The builder verifies the known Touchless SHA-1 when applicable and prints the SH
 of the generated image in `installfiles`. A clean USA ROM can be used only together with a legally
 obtained Touchless PPF passed through `--ppf`.
 
+Load the image from `installfiles` directly when testing. The bundled DeSmuME
+and melonDS recent-file settings point there; an older image under
+`C:/Dsmume/Roms` and old savestates do not represent the current build.
+
 ## Controls
 
 See [KEYS_README.md](KEYS_README.md) for the complete control table and emulator
@@ -56,6 +60,9 @@ is no longer used during gameplay. `tools/test_touchless_gameplay_parity.py`
 compares the new ROM and the original Touchless input instructions from the
 same game states. Button-only cold boot, new-save onboarding, the title slide,
 completed-save menus, Game Select, results, Skip and L+R have separate tests.
+The title A+B shortcut plays the original slide success cue once, save
+confirmation and cancellation have UI cues, Game Select plays a confirmation
+cue when A opens a playable game's description, and L+R uses separate UI sounds.
 These checks do not prove successful rhythm judgments in every game or
 hardware compatibility. No complete button-only clear of all games has been
 verified. The lock has audio feedback but no on-screen status message.

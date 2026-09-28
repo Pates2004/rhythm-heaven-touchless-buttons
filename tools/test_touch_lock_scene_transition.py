@@ -64,7 +64,7 @@ def main() -> None:
         before = updates[0]
         press(emu, Keys.KEY_L, Keys.KEY_R, hold=8, after=20)
         assert mem.read_long(ACTION_MASK) & 0x8000, 'L+R did not lock touch'
-        assert sounds[-1] == 0x36, 'Lock sound was not played'
+        assert sounds[-1] == 0x24, 'Lock sound was not played'
         assert updates[0] - before >= 20, 'Game Select stopped updating after L+R'
 
         press(emu, Keys.KEY_A, hold=8, after=180)
@@ -95,7 +95,7 @@ def main() -> None:
         )
         press(emu, Keys.KEY_L, Keys.KEY_R, hold=8, after=20)
         assert not mem.read_long(ACTION_MASK) & 0x8000, 'L+R did not unlock touch'
-        assert sounds[-1] == 0x35, 'Unlock sound was not played'
+        assert sounds[-1] == 0x23, 'Unlock sound was not played'
         events.clear()
         touch(emu, 128, 96, hold=8, after=30)
         assert any(result == pressed == 1 for result, pressed in events), (

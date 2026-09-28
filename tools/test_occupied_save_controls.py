@@ -88,10 +88,14 @@ def main() -> None:
 
         fresh()
         move(Keys.KEY_RIGHT, 1)
+        before_sounds = len(sounds)
         press(emu, Keys.KEY_A, after=180)
         assert state() == 4, f'Change Label did not open: {state()}'
+        assert (0, 0x24) in sounds[before_sounds:], 'Missing occupied-save confirm cue'
+        before_sounds = len(sounds)
         press(emu, Keys.KEY_B, after=240)
         assert state() == 3, f'Change Label did not cancel: {state()}'
+        assert (0, 0x23) in sounds[before_sounds:], 'Missing occupied-save cancel cue'
         print('occupied_save_change_label=ok')
 
         fresh()

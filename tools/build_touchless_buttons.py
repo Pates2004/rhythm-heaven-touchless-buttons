@@ -900,7 +900,7 @@ def apply_button_menu_patch(rom: bytearray) -> None:
         str r12, [r2]
         mov r0, #0
         mov r1, r12, lsr #15
-        add r1, r1, #0x35
+        add r1, r1, #0x23
         bl 0x0200c320
         pop {r0, r1, r2, r3, r12, lr}
         """,
@@ -1570,6 +1570,9 @@ def apply_game_select_patch(rom: bytearray) -> None:
         mov r0, r9
         mov r1, #0
         bl 0x022888d0
+        mov r0, #0
+        mov r1, #0x24
+        bl 0x0200c320
         b done
 
     locked_accept:
@@ -2581,6 +2584,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         cmp r0, #0
         ldreq r6, [r5]
         biceq r6, r6, #0x10000
+        biceq r6, r6, #0x20000
         streq r6, [r5]
         ldr r5, last_state
         ldr r2, [r5]
@@ -2775,6 +2779,13 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         pop {r1, lr}
         mov r0, r4
         bl 0x022888f0
+        ldr r2, key_state
+        ldrh r2, [r2, #2]
+        tst r2, #2
+        movne r1, #0x23
+        moveq r1, #0x24
+        mov r0, #0
+        bl 0x0200c320
         b done
 
     cursor_sound:
@@ -3594,6 +3605,58 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word 0x0203812c
         """,
     )
+    # Keep the title chord out of both touch paths until Save Select starts:
+    # the heartbeat and virtual-touch dispatcher can each clear bit 0x2000.
+    title_chord_sound_address = result_menu_address + len(result_menu)
+    title_chord_sound = assemble(
+        title_chord_sound_address,
+        """
+        ldr r2, title_pointer
+        ldr r2, [r2]
+        ldr r3, [r2, #0xbb4]
+        cmp r3, #1
+        bne 0x02053208
+        ldr r3, [r2, #0xc3c]
+        cmp r3, #0
+        bne 0x02053208
+        str r3, [r0]
+        mov r3, #1
+        str r3, [r2, #0xc3c]
+        push {r0, r1, r2, r3, r12, lr}
+        ldr r2, action_mask
+        ldr r3, [r2]
+        orr r3, r3, #0x6000
+        orr r3, r3, #0x20000
+        str r3, [r2]
+        mov r0, #0
+        mov r1, #0x3b
+        bl 0x0200c320
+        pop {r0, r1, r2, r3, r12, lr}
+        b 0x02005ec8
+
+    title_pointer:
+        .word 0x0205320c
+    action_mask:
+        .word 0x0203812c
+        """,
+    )
+    title_heartbeat_address = title_chord_sound_address + len(title_chord_sound)
+    title_heartbeat = assemble(
+        title_heartbeat_address,
+        """
+        ldr r1, action_mask
+        ldr r2, [r1]
+        tst r2, #0x20000
+        bne 0x0205313c
+        tst r2, #0x4000
+        bicne r2, r2, #0x4000
+        biceq r2, r2, #0x2000
+        b 0x0205313c
+
+    action_mask:
+        .word 0x0203812c
+        """,
+    )
 
     extension = (
         shared_state
@@ -3615,12 +3678,22 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         + menu_guard
         + menu_pad_mask
         + result_menu
+        + title_chord_sound
+        + title_heartbeat
     )
     expected_address = install_arm9_extension(rom, extension)
     if expected_address != extension_address:
         raise ValueError(
             f"Unexpected ARM9 menu extension address: 0x{expected_address:08x}"
         )
+    write_arm9(
+        rom, 0x020531E4,
+        assemble(0x020531E4, f"b 0x{title_chord_sound_address:08x}"),
+    )
+    write_arm9(
+        rom, 0x02053184,
+        assemble(0x02053184, f"b 0x{title_heartbeat_address:08x}"),
+    )
     medal_update_hook = assemble(
         0x02287A64, f"b 0x{medal_helper_address:08x}"
     )

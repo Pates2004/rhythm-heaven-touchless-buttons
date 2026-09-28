@@ -16,7 +16,21 @@ not a tested final release.
 | `L` / `R` separately | Remain available to game code. In Rockers 2, hold `A`, then press `R` to visibly bend the held note. Other guitar actions are not yet certified. |
 | `Start` | Pause a running minigame where the original game supports it. It is not a global shortcut. |
 
-On the bundled DeSmuME key mapping, DS `A+B` is `X+Z` on the keyboard.
+Open `installfiles/Rhythm Heaven Touchless Buttons.nds` directly. The older
+`C:/Dsmume/Roms/Rhythm Heaven Touchless Buttons.nds` is a different build,
+and the former ROM path at the project root no longer exists. Restart your
+emulator after switching ROMs; old savestates are not compatible.
+
+| DS input | Project DeSmuME keyboard | Project melonDS keyboard |
+| --- | --- | --- |
+| `A` / `B` | `X` / `Z` | `Z` / `X` |
+| `X` / `Y` | `S` / `A` | `A` / `S` |
+| D-pad | Arrow keys | Arrow keys |
+| `L` / `R` | `Q` / `W` | `Q` / `W` |
+| `Select` / `Start` | Shift / Enter | Space / Enter |
+
+Press `X+Z` in DeSmuME or `Z+X` in melonDS to activate the DS title-screen
+`A+B` shortcut. It plays the same success cue as the original title slide.
 
 During minigames, A/B/X/Y and the D-pad follow the original Skelux Touchless
 input handler. They are not interchangeable with the menu commands: B backs
@@ -45,8 +59,10 @@ pointers. Physical DS hardware has not been tested.
 
 Use the D-pad to choose a save slot or navigate the name grid and confirmation
 choices. The selected slot, name-grid item and Yes/No choice are visibly
-highlighted. Confirmation starts on No; press left or up for Yes. `A` selects
-and `B` cancels. These paths have cursor sounds, and touch still works.
+highlighted. All four arrows cycle through the three slots; `A` opens the
+highlighted slot. Confirmation starts on No; press left or up for Yes. `A`
+selects and `B` cancels. Navigation, confirmation and cancellation play
+distinct UI cues; touch still works.
 
 On an occupied slot, `A` opens Start, Change Label, Erase and Back. Use the
 D-pad to move through them; `A` activates the selected option and `B` returns
@@ -64,8 +80,9 @@ DeSmuME Python backend was verified; other emulator import flows were not.
 ## Game Select
 
 The D-pad navigates game tiles without selecting the touchscreen slider. It
-also reaches available side menus. Press `A` on a playable game to open its
-description, then `A` again to confirm OK; `B` closes the description. Touch
+also reaches available side menus. Moving between games plays a cursor cue;
+pressing `A` on a playable game plays a confirmation cue and opens its
+description. Press `A` again to confirm OK; `B` closes the description. Touch
 selection remains available when unlocked.
 
 On a completed save, the four side entries (Cafe, Medal Corner, Guitar
@@ -86,7 +103,7 @@ and reopening pause starts with Continue selected again.
 
 ## Touchscreen lock
 
-Press both shoulder buttons to lock and again to unlock. Lock uses the menu
-unavailable-item cue (`0x36`); unlock uses the menu cursor cue (`0x35`). There
+Press both shoulder buttons to lock and again to unlock. Lock uses UI cue
+`0x24`; unlock uses UI cue `0x23`, instead of the game-like cursor/reject cues. There
 is not yet an on-screen lock/unlock message. Sound feedback and actual touch
 suppression must both be checked when testing this feature.

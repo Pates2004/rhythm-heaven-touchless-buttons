@@ -45,6 +45,7 @@ def main() -> None:
     rom = args.rom.resolve()
     emu = DeSmuME()
     scene = [0]
+    sounds: list[tuple[int, int]] = []
     action = ['']
     events: dict[str, Counter[tuple[int, int, int, int]]] = {}
     try:
@@ -56,6 +57,11 @@ def main() -> None:
                 0, emu.memory.register_arm9.r0 & 0xFFFFFFFF
             ),
         )
+        def capture_sound(_address: int, _size: int) -> None:
+            registers = emu.memory.register_arm9
+            sounds.append((registers.r0 & 0xFFFFFFFF, registers.r1 & 0xFFFFFFFF))
+
+        emu.memory.register_exec(0x0200C320, capture_sound)
         if args.exercise_actions:
             def capture_event(_address: int, _size: int) -> None:
                 if not action[0]:
@@ -100,9 +106,13 @@ def main() -> None:
                 f'Game {target} is not naturally available'
             )
             before = emu.screenshot()
+            sound_start = len(sounds)
             press(emu, Keys.KEY_A, hold=8, after=180)
             assert word(emu, scene[0] + 0x118C) == 1, (
                 f'A did not open the description for game {target}'
+            )
+            assert (0, 0x24) in sounds[sound_start:], (
+                f'A did not play the confirmation cue for game {target}'
             )
             press(emu, Keys.KEY_A, hold=8, after=360)
             for _ in range(60):
