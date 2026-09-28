@@ -58,5 +58,9 @@ side menus, and an active Perfect cursor cue. Select no longer opens a game
 description when pressed on Game Select; Skip still matches touch in Glee
 Club and Guitar Lessons. A 30-game layout passed a RAM-only navigation test,
 not a natural unlock progression. This does not prove that every
-game can be completed with a successful rhythm score on a physical DS. The
-touchscreen-lock toggle has audio feedback but no on-screen status message.
+game can be completed with a successful rhythm score on a physical DS.
+`tools/test_rhythm_button_completion.py` compares actual Built to Scale
+result screens from button, touch, and no-input runs: button and touch flicks
+matched, but every tested sequence still ended in Try Again. No button-only
+clear has been verified yet. The touchscreen-lock toggle has audio feedback
+but no on-screen status message.
