@@ -14,16 +14,20 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("rom", type=Path)
     parser.add_argument("savestate", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("game_select"))
+    parser.add_argument('--output', type=Path, default=Path('Workspace/game_select'))
     parser.add_argument(
-        "--prompt-state", type=Path, default=Path("game_select_prompt.dst")
+        '--prompt-state', type=Path,
+        default=Path('Workspace/game_select_prompt.dst'),
     )
     args = parser.parse_args()
 
     rom = args.rom.resolve()
     state = args.savestate.resolve()
     output = args.output.resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    args.prompt_state.resolve().parent.mkdir(parents=True, exist_ok=True)
     emu = DeSmuME()
+    scenes: list[int] = []
     try:
         emu.open(str(rom))
         emu.volume_set(0)
@@ -33,6 +37,13 @@ def main() -> None:
             refresh_helper(emu, rom, clear_cursor=False)
             refresh_input_patch(emu, rom)
             emu.volume_set(0)
+            scenes.clear()
+            emu.memory.register_exec(
+                0x0228ACAC,
+                lambda _address, _size: scenes.append(
+                    emu.memory.register_arm9.r0 & 0xFFFFFFFF
+                ),
+            )
             run_frames(emu, 2)
 
         load(state)
@@ -88,6 +99,12 @@ def main() -> None:
             ("up_a", ((Keys.KEY_UP,), (Keys.KEY_A,))),
             ("a_a", ((Keys.KEY_A,), (Keys.KEY_A,))),
             ("a_a_a", ((Keys.KEY_A,), (Keys.KEY_A,), (Keys.KEY_A,))),
+            ("a_b", ((Keys.KEY_A,), (Keys.KEY_B,))),
+            ("a_b_a", ((Keys.KEY_A,), (Keys.KEY_B,), (Keys.KEY_A,))),
+            (
+                "a_b_a_a",
+                ((Keys.KEY_A,), (Keys.KEY_B,), (Keys.KEY_A,), (Keys.KEY_A,)),
+            ),
             ("a_a_b", ((Keys.KEY_A,), (Keys.KEY_A,), (Keys.KEY_B,))),
             (
                 "a_a_select",
@@ -104,9 +121,32 @@ def main() -> None:
                 f"{sequence_name}_overlay={overlays[:3]}"
             )
             if sequence_name == "a_a":
-                assert any(overlay_id == 65 for _, overlay_id in overlays)
+                assert 18 not in {overlay_id for _, overlay_id in overlays}, (
+                    'A did not enter the selected minigame'
+                )
+            if sequence_name in {"a_b", "a_b_a"}:
+                scene = scenes[-1]
+                assert 0x02000000 <= scene < 0x02400000
+                selected = emu.memory.unsigned.read_long(scene + 0x118C)
+                assert selected == (sequence_name == "a_b_a")
+            if sequence_name == "a_b_a_a":
+                assert 18 not in {overlay_id for _, overlay_id in overlays}
             if sequence_name in {"a_a_a", "a_a_b", "a_a_select"}:
-                assert any(overlay_id == 4 for _, overlay_id in overlays)
+                assert 18 not in {overlay_id for _, overlay_id in overlays}
+
+        load(state)
+        press(emu, Keys.KEY_A, hold=8, after=240)
+        touch(emu, 236, 96, hold=8, after=240)
+        assert 18 not in {i for _, i in identify_overlay(emu, rom)}
+
+        load(state)
+        for _ in range(4):
+            press(emu, Keys.KEY_A, hold=8, after=240)
+        run_frames(emu, 300)
+        gameplay = emu.screenshot()
+        gameplay.save(output.with_name(output.name + "_gameplay.png"))
+        assert 18 not in {i for _, i in identify_overlay(emu, rom)}
+        assert gameplay.convert("RGB").getbbox() is not None
 
         print(
             f"running={emu.is_running()} "

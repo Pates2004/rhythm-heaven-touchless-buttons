@@ -1,57 +1,76 @@
-# Rhythm Heaven Touchless Buttons - sterowanie
+# Rhythm Heaven Touchless Buttons - controls
 
-Plik ROM:
+Build the game using your own legally obtained US Touchless ROM. The build
+script prints the SHA-1 of the ROM it produces. A work-in-progress build is
+not a tested final release.
 
-`Rhythm Heaven Touchless Buttons.nds`
-
-Sprawdzona suma SHA1:
-
-`22E5696B27D9A443590836CEEA2213356B14A667`
-
-## Przyciski
-
-| Przycisk / kombinacja | Dzialanie |
+| DS input | Action |
 | --- | --- |
-| `A` | Zatwierdzanie i wybor w menu. W minigrach wykonuje akcje Touchless. |
-| `B` | Cofanie i anulowanie w menu. W minigrach wykonuje akcje Touchless. |
-| `X` / `Y` | Akcje Touchless w minigrach. |
-| `D-Pad` | Nawigacja po menu, listach, slotach zapisu i opcjach. W minigrach zachowano zgodnosc z Touchless. |
-| `A+B` | Przejscie z ekranu tytulowego. Trzeba wcisnac oba przyciski jednoczesnie; `Start` nie jest zamiennikiem. |
-| `Select` | Pomijanie tutorialu lub dialogu, kiedy na ekranie jest dostepna ikona pominiecia. |
-| `L+R` | Wlaczenie lub wylaczenie blokady ekranu dotykowego. Zablokowany dotyk jest calkowicie ignorowany. |
-| `Start` | Brak dodanego globalnego skrotu; dziala tylko tam, gdzie obslugiwala go oryginalna gra lub Touchless. |
+| `A` | Confirm or select in menus, including the game-description OK button. Performs Touchless actions in minigames. |
+| `B` | Back or cancel in menus, including game descriptions. Performs Touchless actions in minigames. |
+| `X` / `Y` | Touchless actions in minigames. |
+| `D-Pad` | Navigate menus, save slots, games, lists and options. Legacy Touchless game actions remain available. |
+| `A+B` | Leave the title screen by pressing both at once. This is only a title-screen shortcut; `Start` is not an alternative. |
+| `Select` | Use an available tutorial or dialog skip control. It does not bypass all mandatory practice. |
+| `L+R` | Toggle the physical touchscreen lock. While locked, physical touch is ignored. |
+| `Start` | Pause a running minigame where the original game supports it. It is not a global shortcut. |
 
-W konfiguracji DeSmuME znajdujacej sie w tym folderze DS-owe `A+B` odpowiada klawiszom `X+Z`.
+On the bundled DeSmuME key mapping, DS `A+B` is `X+Z` on the keyboard.
 
-## Ekran tytulowy
+## Title and saves
 
-Oryginalny gest dotykowy pozostaje dostepny. Nad przyciskiem `Touch me!` widnieje dodatkowy napis `A+B OR SLIDE`.
+The original touch/slide code is retained. Both title paths reached the save
+screen in DeSmuME: `A+B`, or an in-bounds slide starting on `Touch me!`.
+The title graphic shows `A+B OR SLIDE`. In the emulator's touchscreen
+coordinates, hold near (112, 96) briefly and flick to (255, 96); the game is
+designed to be held sideways, so this moves the graphic upward in its normal
+orientation. Old emulator savestates can contain incompatible code and scene
+pointers. Physical DS hardware has not been tested.
 
-Kod A+B korzysta z aktualnego wskaznika sceny, a nie stalego adresu RAM. Ekran tytulowy nalezy testowac po zimnym starcie ROM-u, nie ze starego savestate'u emulatora.
+Use the D-pad to choose a save slot or navigate the name grid and confirmation
+choices. The selected slot, name-grid item and Yes/No choice are visibly
+highlighted. Confirmation starts on No; press left or up for Yes. `A` selects
+and `B` cancels. These paths have cursor sounds, and touch still works.
 
-## Menu zapisu i Game Select
+On an occupied slot, `A` opens Start, Change Label, Erase and Back. Use the
+D-pad to move through them; `A` activates the selected option and `B` returns
+to the slots. Erase confirmation defaults to No. Move left/up to Yes and press
+`A` to erase; `B` cancels. The original touch buttons still work.
 
-- Na liscie slotow `D-Pad` zmienia slot, `A` wybiera, a `B` wraca.
-- W edytorze nazwy `D-Pad` porusza sie po klawiaturze, `A` wpisuje znak, a `B` anuluje.
-- W potwierdzeniach `D-Pad` wybiera `Yes`/`No`, `A` zatwierdza, a `B` anuluje.
-- W Game Select `D-Pad` przechodzi tylko po dostepnych grach, `A` wchodzi lub zatwierdza wybor, a `B` cofa.
-- Dzwiek kursora Game Select jest o jeden polton wyzszy tylko dla aktualnego, aktywnego celu Perfect.
+Some raw saves are 512 KiB files with a 64-Kbit (8 KiB) save followed by
+zero padding. DeSmuME may detect these as 4-Mbit saves and show empty slots.
+`tools/prepare_64k_save.py` produces a separate 8-KiB copy after verifying
+the entire discarded area is zero. Keep the original; import the prepared
+copy into an emulator using 64-Kbit save memory. Do not overwrite an existing
+emulator save without making a backup. Loading this prepared save in the
+DeSmuME Python backend was verified; other emulator import flows were not.
 
-## Blokada dotyku
+## Game Select
 
-L+R wlacza blokade, a ponowne L+R ja wylacza. Oba stany maja rozne dzwieki potwierdzajace:
+The D-pad navigates game tiles without selecting the touchscreen slider. It
+also reaches available side menus. Press `A` on a playable game to open its
+description, then `A` again to confirm OK; `B` closes the description. Touch
+selection remains available when unlocked.
 
-- blokada: efekt `53`;
-- odblokowanie: efekt `54`.
+On a completed save, the four side entries (Cafe, Medal Corner, Guitar
+Lessons, and Battle of the Bands) open with `A`. Guitar Lessons can take
+several seconds to render after selection. The original touch entry for
+Medal Corner was checked independently.
 
-Nie ma jeszcze uniwersalnego komunikatu tekstowego `locked/unlocked`. Wyswietlenie go bezpiecznie nad kazda minigra wymaga osobnej warstwy tekstowej wspolnej dla wszystkich overlayow.
+The cursor sound rises by one semitone only on the current active Perfect
+target. Inactive campaigns and unrelated games use the normal cue.
 
-## Perfect
+## Pause
 
-Na liscie gier dzwiek ruchu kursora jest wyzszy o jeden polton tylko wtedy, gdy wskazana gra jest aktualnym celem aktywnej kampanii Perfect.
+While a minigame is paused, use the D-pad to move between Continue and Quit.
+The selected button visibly darkens and moving plays a cursor sound. `A`
+activates the selected choice; `B` resumes the game even if Quit was selected.
+The original touchscreen buttons still work when touch is unlocked. Closing
+and reopening pause starts with Continue selected again.
 
-Gdy kampania Perfect nie jest aktywna albo dotyczy innej gry, dzwiek kursora pozostaje bez zmian.
+## Touchscreen lock
 
-## Dotyk
-
-Funkcje Rhythm Heaven Touchless pozostaja dostepne, dopoki blokada L+R jest wylaczona. Dotyczy to ekranu tytulowego, menu oraz minigier.
+Press both shoulder buttons to lock and again to unlock. Lock uses the menu
+unavailable-item cue (`0x36`); unlock uses the menu cursor cue (`0x35`). There
+is not yet an on-screen lock/unlock message. Sound feedback and actual touch
+suppression must both be checked when testing this feature.

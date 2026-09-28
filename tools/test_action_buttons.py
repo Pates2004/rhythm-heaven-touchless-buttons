@@ -19,6 +19,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("rom", type=Path)
     parser.add_argument("savestate", type=Path)
+    parser.add_argument("--no-refresh", action="store_true")
     args = parser.parse_args()
 
     rom = args.rom.resolve()
@@ -58,7 +59,8 @@ def main() -> None:
             ("Y", Keys.KEY_Y),
         ):
             emu.savestate.load_file(str(state))
-            refresh_input_patch(emu, rom)
+            if not args.no_refresh:
+                refresh_input_patch(emu, rom)
             emu.volume_set(0)
             run_frames(emu, 2)
             initial_mask = emu.memory.unsigned.read_long(ACTION_MASK)
@@ -71,17 +73,32 @@ def main() -> None:
             run_frames(emu, 4)
             current_case[0] = ""
 
-            synthetic = events[name][(1, 128, 96, 1)]
+            taps = events[name][(1, 128, 96, 1)]
+            flicks = sum(
+                count
+                for (result, x, y, pressed), count in events[name].items()
+                if result == 1 and x > 128 and y == 97 and pressed == 1
+            )
+            max_flick_x = max(
+                (x for result, x, y, pressed in events[name]
+                 if result == 1 and y == 97 and pressed == 1),
+                default=0,
+            )
             final_mask = emu.memory.unsigned.read_long(ACTION_MASK)
             print(
-                f"{name}: synthetic_events={synthetic} "
+                f"{name}: tap_events={taps} flick_events={flicks} "
+                f"max_flick_x={max_flick_x} "
                 f"mask=0x{initial_mask:08x}->0x{final_mask:08x}"
             )
             assert final_mask == initial_mask
             if key is None:
-                assert synthetic == 0
+                assert taps == flicks == 0
+            elif name in {"A", "B"}:
+                assert taps > 0, f"{name} did not synthesize a tap"
             else:
-                assert synthetic > 0
+                assert flicks > 0 and max_flick_x >= 159, (
+                    f"{name} did not synthesize a moving flick"
+                )
     finally:
         emu.volume_set(0)
         emu.destroy()

@@ -29,16 +29,21 @@ def main() -> None:
 
     rom = args.rom.resolve()
     output = args.output.resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    args.menu_state.resolve().parent.mkdir(parents=True, exist_ok=True)
     emu = DeSmuME()
     try:
         emu.open(str(rom))
+        emu.volume_set(0)
         emu.savestate.load_file(str(args.savestate.resolve()))
+        emu.volume_set(0)
         run_frames(emu, 2)
         previous = emu.screenshot()
         save_screen(emu, output, "_start")
         print(f"start_overlay={identify_overlay(emu, rom)[:3]}")
 
-        for index in range(1, 13):
+        reached_game_select = False
+        for index in range(1, 25):
             press(emu, Keys.KEY_A, hold=8, after=240)
             current = emu.screenshot()
             save_screen(emu, output, f"_advance_{index}")
@@ -48,8 +53,12 @@ def main() -> None:
                 f"overlay={identify_overlay(emu, rom)[:3]}"
             )
             previous = current
-            if 28 not in ids:
+            if 18 in ids:
+                reached_game_select = True
                 break
+
+        if not reached_game_select:
+            raise RuntimeError("Game Select was not reached after practice")
 
         run_frames(emu, 600)
         save_screen(emu, output, "_menu_ready")
@@ -85,6 +94,7 @@ def main() -> None:
             f"pc=0x{emu.memory.register_arm9.r15 & 0xFFFFFFFF:08x}"
         )
     finally:
+        emu.volume_set(0)
         emu.destroy()
 
 

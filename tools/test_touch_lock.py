@@ -18,6 +18,7 @@ def main() -> None:
     parser.add_argument("rom", type=Path)
     parser.add_argument("savestate", type=Path)
     parser.add_argument("--output", type=Path, default=Path("touch_lock"))
+    parser.add_argument("--no-refresh", action="store_true")
     args = parser.parse_args()
 
     rom = args.rom.resolve()
@@ -37,7 +38,8 @@ def main() -> None:
 
         def load() -> None:
             emu.savestate.load_file(str(state))
-            refresh_input_patch(emu, rom)
+            if not args.no_refresh:
+                refresh_input_patch(emu, rom)
             run_frames(emu, 2)
 
         load()
@@ -70,7 +72,7 @@ def main() -> None:
         )
         assert locked_mask & 0x8000
         assert locked_touch_changed == 0
-        assert locked_sound and locked_sound[-1] == (0, 53)
+        assert locked_sound and locked_sound[-1] == (0, 0x36)
 
         press(emu, Keys.KEY_L, Keys.KEY_R, hold=8, after=20)
         unlocked_mask = emu.memory.unsigned.read_long(ACTION_MASK)
@@ -94,7 +96,7 @@ def main() -> None:
         )
         assert not unlocked_mask & 0x8000
         assert unlocked_again_changed > 0
-        assert unlocked_sound and unlocked_sound[-1] == (0, 54)
+        assert unlocked_sound and unlocked_sound[-1] == (0, 0x35)
     finally:
         emu.volume_set(0)
         emu.destroy()

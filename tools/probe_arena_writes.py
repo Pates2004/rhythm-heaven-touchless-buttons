@@ -36,6 +36,7 @@ def main() -> None:
 
         emu.memory.register_write(0x027FFDA0, capture, size=4)
         emu.open(str(args.rom.resolve()))
+        emu.volume_set(0)
         previous_arena = emu.memory.unsigned.read_long(0x027FFDA0)
         transitions: list[tuple[int, int, int]] = []
         for _ in range(args.frames):
@@ -58,6 +59,7 @@ def main() -> None:
         for record in records:
             print(tuple(hex(value) for value in record))
     finally:
+        emu.volume_set(0)
         emu.destroy()
 
 

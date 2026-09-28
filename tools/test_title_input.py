@@ -5,6 +5,7 @@ from pathlib import Path
 
 from desmume.controls import Keys, keymask
 from desmume.emulator import DeSmuME
+from test_button_flow import identify_overlay
 
 
 TITLE = 0x022C1878
@@ -34,19 +35,37 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=Path("title_test"))
     parser.add_argument(
         "--input",
-        choices=("ab", "touch", "start", "scan", "flag", "none"),
+        choices=("ab", "touch", "slide", "start", "scan", "flag", "none"),
         default="ab",
     )
     parser.add_argument("--max-boot-frames", type=int, default=2400)
     parser.add_argument("--settle-frames", type=int, default=180)
     parser.add_argument("--after-frames", type=int, default=360)
+    parser.add_argument("--slide-axis", choices=("x", "y"), default="x")
+    parser.add_argument("--slide-fixed", type=int, default=96)
+    parser.add_argument("--slide-start", type=int, default=112)
+    parser.add_argument("--slide-end", type=int, default=255)
+    parser.add_argument("--slide-step", type=int, default=143)
+    parser.add_argument("--slide-hold", type=int, default=1)
+    parser.add_argument('--slide-start-hold', type=int, default=13)
     args = parser.parse_args()
+    if args.slide_step <= 0 or args.slide_hold <= 0 or args.slide_start_hold < 0:
+        parser.error("slide step and hold must be positive")
+    if args.input == "slide":
+        variable_limit, fixed_limit = (255, 191) if args.slide_axis == "x" else (191, 255)
+        if (
+            not 0 <= args.slide_start <= variable_limit
+            or not 0 <= args.slide_end <= variable_limit
+            or not 0 <= args.slide_fixed <= fixed_limit
+        ):
+            parser.error("slide coordinates must remain inside the touchscreen")
 
     output = args.output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
 
     emu = DeSmuME()
     touch_samples: list[tuple[int, tuple[int, ...], tuple[int, ...]]] = []
+    title_events: list[tuple[int, int, int, int, int]] = []
     try:
         emu.open(str(args.rom.resolve()))
         emu.volume_set(0)
@@ -66,6 +85,16 @@ def main() -> None:
 
         for address in exec_counts:
             emu.memory.register_exec(address, count_exec)
+
+        def sample_title_event(_address: int, _size: int) -> None:
+            if args.input != 'slide' or len(title_events) >= 80:
+                return
+            event = emu.memory.register_arm9.r1 & 0xFFFFFFFF
+            mem = emu.memory.unsigned
+            title_events.append(tuple(mem.read_long(event + offset)
+                                      for offset in (0, 4, 8, 12, 16)))
+
+        emu.memory.register_exec(0x02288234, sample_title_event)
 
         ready_frame = None
         for frame in range(args.max_boot_frames):
@@ -115,6 +144,29 @@ def main() -> None:
             emu.input.touch_release()
             emu.cycle(with_joystick=False)
             pressed = read_state(emu)
+        elif args.input == "slide":
+            step = args.slide_step if args.slide_end > args.slide_start else -args.slide_step
+            previous = read_state(emu)
+            positions = list(range(args.slide_start, args.slide_end, step))
+            positions.append(args.slide_end)
+            for sample_index, variable in enumerate(positions):
+                x, y = (
+                    (variable, args.slide_fixed)
+                    if args.slide_axis == "x"
+                    else (args.slide_fixed, variable)
+                )
+                emu.input.touch_set_pos(x, y)
+                hold_frames = (args.slide_start_hold if sample_index == 0
+                               and args.slide_start_hold else args.slide_hold)
+                for _ in range(hold_frames):
+                    emu.cycle(with_joystick=False)
+                current = read_state(emu)
+                if current[:5] != previous[:5]:
+                    print(f"slide_at={x},{y} state={current[:5]}", flush=True)
+                previous = current
+            emu.input.touch_release()
+            emu.cycle(with_joystick=False)
+            pressed = read_state(emu)
         elif args.input == "start":
             start = keymask(Keys.KEY_START)
             emu.input.keypad_update(start)
@@ -155,11 +207,27 @@ def main() -> None:
             previous = current
 
         after = read_state(emu)
+        if args.input == 'slide':
+            print(f'title_events={title_events[:20]}...{title_events[-8:]}',
+                  flush=True)
         emu.screenshot().save(output.with_name(output.name + "_after.png"))
 
         if args.input == "ab":
             if after[:5] == before[:5]:
                 raise AssertionError("A+B did not leave the title screen")
+        elif args.input == "slide":
+            save_loaded = 46 in {item for _, item in identify_overlay(
+                emu, args.rom.resolve()
+            )[:5]}
+            if after[:5] == before[:5] or not save_loaded or not any(
+                event[0] == 0x101 for event in title_events
+            ):
+                raise AssertionError(
+                    f"Sliding the title graphic did not open saves: "
+                    f"before={before} pressed={pressed} after={after} "
+                    f"callbacks={exec_counts[0x02288A88]} "
+                    f"save_loaded={save_loaded}"
+                )
         elif args.input == "touch":
             if not any(sample[2][0] != 0 for sample in touch_samples):
                 raise AssertionError("Touch input did not reach the title touch state")

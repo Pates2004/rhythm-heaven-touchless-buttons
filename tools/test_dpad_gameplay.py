@@ -25,6 +25,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("rom", type=Path)
     parser.add_argument("savestate", type=Path)
+    parser.add_argument("--no-refresh", action="store_true")
+    parser.add_argument(
+        "--expect-fallback", action="store_true",
+        help="Require the legacy pad handler (not active on tutorial screens).",
+    )
     args = parser.parse_args()
 
     rom = args.rom.resolve()
@@ -67,7 +72,8 @@ def main() -> None:
             ("right", Keys.KEY_RIGHT),
         ):
             emu.savestate.load_file(str(state))
-            refresh_input_patch(emu, rom)
+            if not args.no_refresh:
+                refresh_input_patch(emu, rom)
             emu.volume_set(0)
             run_frames(emu, 2)
             events[name] = Counter()
@@ -87,7 +93,8 @@ def main() -> None:
                 f"mask=0x{initial_mask:08x}->0x{final_mask:08x} "
                 f"running={emu.is_running()}"
             )
-            assert fallback_calls[PAD_EVENT_FALLBACK] > 0
+            if args.expect_fallback:
+                assert fallback_calls[PAD_EVENT_FALLBACK] > 0
             assert synthetic == 0
             assert final_mask == initial_mask
             assert emu.is_running()

@@ -48,3 +48,12 @@ development. Test ROMs and savestates are intentionally not included. The tests
 cover cold boot, title input, save creation, Game Select navigation, action-button
 translation, D-pad fallback, Select skipping, touch locking, and Perfect pitch
 feedback.
+
+The current ROM is a work-in-progress validated in muted DeSmuME, not a
+hardware-certified final release. From a supplied completed save, the tests
+entered all 50 available games, observed A/B tap and X/Y flick events in each,
+and separately opened and exited each game's pause with visible D-pad focus.
+They also covered new and occupied saves, the title slide and A+B shortcut,
+side menus, and an active Perfect cursor cue. This does not prove that every
+game can be completed with a successful rhythm score on a physical DS. The
+touchscreen-lock toggle has audio feedback but no on-screen status message.

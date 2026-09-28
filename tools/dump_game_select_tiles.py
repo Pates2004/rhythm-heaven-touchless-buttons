@@ -12,6 +12,10 @@ def word(emu: DeSmuME, address: int) -> int:
     return emu.memory.unsigned.read_long(address) & 0xFFFFFFFF
 
 
+def signed(value: int) -> int:
+    return value - 0x100000000 if value & 0x80000000 else value
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("rom", type=Path)
@@ -40,6 +44,7 @@ def main() -> None:
         for index in range(55):
             tile = word(emu, scene + 0xBE8 + index * 4)
             if tile and word(emu, tile) == 0x0228D3E0:
+                base = tile - 0x94
                 print(
                     f"{index:02d} tile=0x{tile:08x} enabled={word(emu, tile + 8)} "
                     f"state={word(emu, tile + 0x94)} "
@@ -47,6 +52,8 @@ def main() -> None:
                     f"flags88={word(emu, tile + 0x88)} "
                     f"flags90={word(emu, tile + 0x90)} "
                     f"kind98={word(emu, tile + 0x98)} "
+                    f"xy=({signed(word(emu, base + 0x50))},"
+                    f"{signed(word(emu, base + 0x54))}) "
                     f"col={word(emu, tile + 0x9C)} row={word(emu, tile + 0xA0)}"
                 )
     finally:

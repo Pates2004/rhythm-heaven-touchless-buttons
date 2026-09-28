@@ -43,6 +43,7 @@ def main() -> None:
 
         emu.memory.register_write(WATCH_ADDRESS, capture, size=0x300)
         emu.open(str(args.rom.resolve()))
+        emu.volume_set(0)
         for _ in range(args.frames):
             emu.cycle(with_joystick=False)
             if len(records) >= 64:
@@ -51,6 +52,7 @@ def main() -> None:
         for record in records:
             print(tuple(hex(value) for value in record))
     finally:
+        emu.volume_set(0)
         emu.destroy()
 
 
