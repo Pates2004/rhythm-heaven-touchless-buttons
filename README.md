@@ -54,6 +54,9 @@ hardware-certified final release. From a supplied completed save, the tests
 entered all 50 available games, observed A/B tap and X/Y flick events in each,
 and separately opened and exited each game's pause with visible D-pad focus.
 They also covered new and occupied saves, the title slide and A+B shortcut,
-side menus, and an active Perfect cursor cue. This does not prove that every
+side menus, and an active Perfect cursor cue. Select no longer opens a game
+description when pressed on Game Select; Skip still matches touch in Glee
+Club and Guitar Lessons. A 30-game layout passed a RAM-only navigation test,
+not a natural unlock progression. This does not prove that every
 game can be completed with a successful rhythm score on a physical DS. The
 touchscreen-lock toggle has audio feedback but no on-screen status message.

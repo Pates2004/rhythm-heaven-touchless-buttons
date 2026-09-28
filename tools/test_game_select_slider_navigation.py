@@ -30,7 +30,12 @@ def main() -> None:
     parser.add_argument("savestate", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument('--natural', action='store_true')
+    parser.add_argument('--ram-game-limit', type=int, choices=(30,),
+                        help='Emulate the intermediate 30-game layout in RAM only.')
+    parser.add_argument('--no-refresh', action='store_true')
     args = parser.parse_args()
+    if args.natural and args.ram_game_limit:
+        parser.error('A RAM-modified layout is not a natural progression test')
 
     rom = args.rom.resolve()
     savestate = args.savestate.resolve()
@@ -44,7 +49,7 @@ def main() -> None:
         emu.open(str(rom))
         emu.volume_set(0)
         emu.savestate.load_file(str(savestate))
-        if not args.natural:
+        if not args.natural and not args.no_refresh:
             refresh_helper(emu, rom)
             refresh_input_patch(emu, rom)
         emu.volume_set(0)
@@ -70,20 +75,22 @@ def main() -> None:
         if not scenes:
             raise RuntimeError("Game Select scene was not found")
         scene = scenes[0]
-        if args.natural and word(emu, scene + 0x118C) == 1:
+        if (args.natural or args.ram_game_limit) and word(emu, scene + 0x118C) == 1:
             press(emu, Keys.KEY_B, hold=8, after=240)
             run_frames(emu, 4)
             assert word(emu, scene + 0x118C) == 0, 'Description did not close'
 
         pointers: dict[int, int] = {}
         available_tiles: set[int] = set()
-        for index in sorted(TILE_INDICES):
+        for position, index in enumerate(sorted(TILE_INDICES)):
             tile = word(emu, scene + 0xBE8 + index * 4)
             if not tile or word(emu, tile) != TILE_VTABLE:
                 raise AssertionError(f"Missing game tile at index {index}")
             pointers[tile] = index
             # Exercise the complete ten-column layout independently of save progress.
-            if not args.natural:
+            if args.ram_game_limit is not None:
+                emu.memory.write_long(tile + 8, int(position < args.ram_game_limit))
+            elif not args.natural:
                 emu.memory.write_long(tile + 8, 1)
             if word(emu, tile + 8):
                 available_tiles.add(index)
@@ -171,11 +178,19 @@ def main() -> None:
             for pointer, index in pointers.items()
             if index in available_tiles
         }
-        if not args.natural and columns != set(range(5)) | set(range(6, 11)):
+        expected_columns = (
+            set(range(5)) | {6}
+            if args.ram_game_limit == 30
+            else set(range(5)) | set(range(6, 11))
+        )
+        if not args.natural and columns != expected_columns:
             raise AssertionError(f"Unexpected game columns: {sorted(columns)}")
-        if not args.natural and view_columns != set(range(6)):
+        expected_views = {4, 5} if args.ram_game_limit == 30 else set(range(6))
+        if not args.natural and view_columns != expected_views:
             raise AssertionError(f"Game Select missed a camera column: {view_columns}")
 
+        print(f'available_games={len(available_tiles)} '
+              f'ram_game_limit={args.ram_game_limit}')
         print(
             "game_select_slider_navigation=ok "
             f"games={len(TILE_INDICES)} sides={len(SIDE_INDICES)} "

@@ -3217,6 +3217,10 @@ def apply_extra_menu_patches(rom: bytearray) -> None:
         bx lr
 
     generic_select:
+        ldr r2, action_mask
+        ldr r2, [r2]
+        tst r2, #0x2000
+        bne select_done
         ldr r2, coordinates
         mov r1, #1
         str r1, [r4, #0x18]
@@ -3231,6 +3235,8 @@ def apply_extra_menu_patches(rom: bytearray) -> None:
         .word 0x022abbd0
     pause_vtable:
         .word 0x022889b4
+    action_mask:
+        .word 0x0203812c
     coordinates:
         .word 0x002200f1
     continue_position:
@@ -3318,7 +3324,14 @@ def apply_extra_menu_patches(rom: bytearray) -> None:
         ldr r3, key_state
         ldrh r2, [r3]
         tst r2, #4
-        bne 0x02053154
+        beq button_actions
+        ldr r1, menu_mask
+        ldr r1, [r1]
+        tst r1, #0x2000
+        bne event_done
+        b 0x02053154
+
+    button_actions:
         adr r12, flick_phase
         ldrh r1, [r12, #2]
         cmp r1, #2
@@ -3427,6 +3440,8 @@ def apply_extra_menu_patches(rom: bytearray) -> None:
         .word 0x02053610
     touch_state:
         .word 0x0205358c
+    menu_mask:
+        .word 0x0203812c
     action_mask:
         .word 0x00000c03
         """,

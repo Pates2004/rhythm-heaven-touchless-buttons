@@ -11,7 +11,7 @@ not a tested final release.
 | `X` / `Y` | Touchless actions in minigames. |
 | `D-Pad` | Navigate menus, save slots, games, lists and options. Legacy Touchless game actions remain available. |
 | `A+B` | Leave the title screen by pressing both at once. This is only a title-screen shortcut; `Start` is not an alternative. |
-| `Select` | Use an available tutorial or dialog skip control. It does not bypass all mandatory practice. |
+| `Select` | Use a visible Skip control during a tutorial. In ordinary menus it is ignored; in a pause with a tutorial skip available, it resumes via Skip. It does not bypass all mandatory practice. |
 | `L+R` | Toggle the physical touchscreen lock. While locked, physical touch is ignored. |
 | `Start` | Pause a running minigame where the original game supports it. It is not a global shortcut. |
 
