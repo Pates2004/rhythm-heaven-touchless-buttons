@@ -62,7 +62,9 @@ same game states. Button-only cold boot, new-save onboarding, the title slide,
 completed-save menus, Game Select, results, Skip and L+R have separate tests.
 The title A+B shortcut plays the original slide success cue once, save
 confirmation and cancellation have UI cues, Game Select plays a confirmation
-cue when A opens a playable game's description, and L+R uses separate UI sounds.
+cue when A opens a playable game's description, and L+R uses the same UI cue
+at different pitches. Save-menu and Game Select UI cues were verified through
+the sound bank and sequence-start path, not merely by logging API calls.
 These checks do not prove successful rhythm judgments in every game or
 hardware compatibility. No complete button-only clear of all games has been
 verified. The lock has audio feedback but no on-screen status message.

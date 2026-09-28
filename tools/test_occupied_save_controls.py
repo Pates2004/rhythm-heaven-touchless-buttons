@@ -57,7 +57,7 @@ def main() -> None:
             before = len(sounds)
             press(emu, key, after=30)
             assert cursor() == expected, (key, cursor(), expected)
-            assert (0, 0x35) in sounds[before:], 'Missing cursor sound'
+            assert (0, 0x29) in sounds[before:], 'Missing cursor sound'
 
         fresh()
         run_frames(emu, 31)

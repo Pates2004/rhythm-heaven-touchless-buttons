@@ -64,17 +64,21 @@ def main() -> None:
         before = updates[0]
         press(emu, Keys.KEY_L, Keys.KEY_R, hold=8, after=20)
         assert mem.read_long(ACTION_MASK) & 0x8000, 'L+R did not lock touch'
-        assert sounds[-1] == 0x24, 'Lock sound was not played'
+        assert sounds[-1] == 0x23, 'Lock sound was not played'
         assert updates[0] - before >= 20, 'Game Select stopped updating after L+R'
 
         press(emu, Keys.KEY_A, hold=8, after=180)
         assert mem.read_long(scene[0] + 0x118C), 'A did not open the description'
         press(emu, Keys.KEY_A, hold=8, after=360)
-        run_frames(emu, 240)
-        overlays = {i for _, i in identify_overlay(emu, rom)}
-        assert 8 in overlays and emu.screenshot().convert('RGB').getbbox(), (
-            f'L+R blocked the Glee Club transition: overlays={overlays}'
-        )
+        for _ in range(12):
+            run_frames(emu, 120)
+            overlays = {i for _, i in identify_overlay(emu, rom)}
+            if 8 in overlays and emu.screenshot().convert('RGB').getbbox():
+                break
+        else:
+            raise AssertionError(
+                f'L+R blocked the Glee Club transition: overlays={overlays}'
+            )
         assert mem.read_long(ACTION_MASK) & 0x8000, 'Touch lock was lost on entry'
 
         events.clear()

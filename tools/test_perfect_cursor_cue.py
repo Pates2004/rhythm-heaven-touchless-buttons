@@ -29,21 +29,26 @@ def capture_scene(emu: DeSmuME) -> int:
 
 
 def run_case(
-    emu: DeSmuME, rom: Path, state: Path, perfect_active: bool
-) -> tuple[list[tuple[int, int]], list[int]]:
+    emu: DeSmuME, rom: Path, state: Path, perfect_active: bool,
+    *, move_to_second: bool = False,
+) -> tuple[list[tuple[int, int]], list[tuple[int, int]], int]:
     emu.savestate.load_file(str(state))
     refresh_helper(emu, rom)
     refresh_input_patch(emu, rom)
     scene = capture_scene(emu)
+    if word(emu, scene + 0x118c):
+        press(emu, Keys.KEY_B, hold=8, after=240)
+        assert word(emu, scene + 0x118c) == 0
+    if move_to_second:
+        press(emu, Keys.KEY_RIGHT, hold=8, after=50)
 
     cursor_index = word(emu, 0x0228F20C)
-    destination_index = (cursor_index - 5) % 55
+    destination_index = (cursor_index + (1 if move_to_second else -5)) % 55
     destination = word(emu, scene + 0xBE8 + destination_index * 4)
     if destination == 0:
         raise RuntimeError(f"No tile at test index {destination_index}")
 
-    # The fresh save only exposes one playable game. Temporarily expose the
-    # preceding row's tile so a single Up press exercises a real cursor move.
+    # Mark the target playable in RAM without changing the user's battery save.
     emu.memory.write_long(destination + 8, 1)
     emu.memory.write_long(destination + 0x90, 1)
     emu.memory.write_long(destination + 0x98, 0x1D)
@@ -54,7 +59,7 @@ def run_case(
     run_frames(emu, 120)
 
     plays: list[tuple[int, int]] = []
-    pitches: list[int] = []
+    pitches: list[tuple[int, int]] = []
     helper_keys: list[int] = []
     busy_values: list[int] = []
     enabled = [False]
@@ -66,7 +71,8 @@ def run_case(
 
     def capture_pitch(_address: int, _size: int) -> None:
         if enabled[0]:
-            pitches.append(emu.memory.register_arm9.r1 & 0xFFFFFFFF)
+            regs = emu.memory.register_arm9
+            pitches.append((regs.r0 & 0xffffffff, regs.r1 & 0xffffffff))
 
     def capture_helper_key(_address: int, _size: int) -> None:
         if enabled[0]:
@@ -81,7 +87,8 @@ def run_case(
     emu.memory.register_exec(0x0228F314, capture_helper_key)
     emu.memory.register_exec(0x0228F244, capture_busy)
     enabled[0] = True
-    press(emu, Keys.KEY_UP, hold=4, after=4)
+    press(emu, Keys.KEY_RIGHT if move_to_second else Keys.KEY_UP,
+          hold=4, after=4)
     enabled[0] = False
 
     final_index = word(emu, 0x0228F20C)
@@ -97,7 +104,7 @@ def run_case(
     )
     if final_index != destination_index:
         raise AssertionError("D-pad did not move to the test tile")
-    return plays, pitches
+    return plays, pitches, word(emu, campaign + 0x434)
 
 
 def main() -> None:
@@ -112,14 +119,18 @@ def main() -> None:
     try:
         emu.open(str(rom))
         emu.volume_set(0)
-        inactive = run_case(emu, rom, state, perfect_active=False)
-        active = run_case(emu, rom, state, perfect_active=True)
-        print(f"inactive plays={inactive[0]} pitches={inactive[1]}")
-        print(f"active   plays={active[0]} pitches={active[1]}")
-        assert (0, 0x35) in inactive[0]
-        assert 0x40 not in inactive[1]
-        assert (0, 0x35) in active[0]
-        assert 0x40 in active[1]
+        for second, sound_id in ((False, 0x3e), (True, 0x55)):
+            inactive = run_case(emu, rom, state, perfect_active=False,
+                                move_to_second=second)
+            active = run_case(emu, rom, state, perfect_active=True,
+                              move_to_second=second)
+            print(f'sound=0x{sound_id:02x} inactive={inactive} active={active}')
+            assert (0, sound_id) in inactive[0]
+            assert not any(pitch == 0x40 for _, pitch in inactive[1])
+            assert (0, sound_id) in active[0]
+            assert active[2] and (active[2], 0x40) in active[1], (
+                'Perfect pitch must change the actually playing native cue'
+            )
     finally:
         emu.volume_set(0)
         emu.destroy()

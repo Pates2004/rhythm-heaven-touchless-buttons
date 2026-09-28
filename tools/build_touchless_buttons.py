@@ -584,7 +584,21 @@ def install_arm9_extension(rom: bytearray, code: bytes) -> int:
         int.from_bytes(rom[offset + 4 : offset + 8], "little")
         for offset in range(fat_offset, fat_offset + fat_size, 8)
     )
-    new_table_offset = (used_end + 0x1FF) & ~0x1FF
+    for record in range(fat_offset, fat_offset + fat_size, 8):
+        file_start, file_end = struct.unpack_from('<II', rom, record)
+        if file_start >= new_arm9_file_end or file_end <= source_offset:
+            continue
+        if file_start < source_offset or file_end <= file_start:
+            raise ValueError('Unexpected file overlap with ARM9 extension')
+        new_start = (max(used_end, new_arm9_file_end) + 0x1FF) & ~0x1FF
+        new_end = new_start + file_end - file_start
+        if new_end > len(rom):
+            raise ValueError('Not enough ROM space to relocate an overlapping file')
+        rom[new_start:new_end] = bytes(rom[file_start:file_end])
+        struct.pack_into('<II', rom, record, new_start, new_end)
+        used_end = new_end
+
+    new_table_offset = (max(used_end, new_arm9_file_end) + 0x1FF) & ~0x1FF
     new_table_end = new_table_offset + table_size
     if new_table_end > len(rom):
         raise ValueError("Not enough unused ROM space for the overlay table")
@@ -621,6 +635,23 @@ def assemble(addr: int, source: str) -> bytes:
     ks = Ks(KS_ARCH_ARM, KS_MODE_ARM + KS_MODE_LITTLE_ENDIAN)
     encoded, _ = ks.asm(source, addr=addr)
     return bytes(encoded)
+
+
+def route_ui_sound_calls(address: int, code: bytes, ui_sound_address: int) -> bytes:
+    patched = bytearray(code)
+    for offset in range(0, len(patched), 4):
+        instruction = int.from_bytes(patched[offset : offset + 4], 'little')
+        if instruction >> 24 != 0xEB:
+            continue
+        displacement = instruction & 0xFFFFFF
+        if displacement & 0x800000:
+            displacement -= 0x1000000
+        site = address + offset
+        if site + 8 + displacement * 4 == 0x0200C320:
+            patched[offset : offset + 4] = assemble(
+                site, f'bl 0x{ui_sound_address:08x}'
+            )
+    return bytes(patched)
 
 
 def apply_ppf3(rom: bytearray, patch: bytes) -> int:
@@ -899,8 +930,8 @@ def apply_button_menu_patch(rom: bytearray) -> None:
         push {r0, r1, r2, r3, r12, lr}
         str r12, [r2]
         mov r0, #0
-        mov r1, r12, lsr #15
-        add r1, r1, #0x23
+        mov r1, #0x23
+        nop
         bl 0x0200c320
         pop {r0, r1, r2, r3, r12, lr}
         """,
@@ -1664,10 +1695,11 @@ def apply_game_select_patch(rom: bytearray) -> None:
     play_cursor_sound:
         push {r4, r5, r6, lr}
         mov r4, r0
-        mov r0, #0
-        mov r1, #0x35
-        bl 0x0200c320
-        mov r5, r0
+        ldr r0, game_state
+        ldr r0, [r0]
+        ldr r5, [r0, #0x434]
+        cmp r5, #0
+        beq cursor_sound_done
         ldr r0, [r4, #8]
         cmp r0, #0
         bne check_perfect
@@ -2565,7 +2597,38 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         ''',
     )
 
-    save_menu_helper_address = reading_detail_helper_address + len(reading_detail_helper)
+    ui_sound_helper_address = reading_detail_helper_address + len(reading_detail_helper)
+    ui_sound_helper = assemble(
+        ui_sound_helper_address,
+        '''
+        push {r3, r4, r5, lr}
+        mov r5, r1
+        ldr r0, ui_manager
+        ldr r0, [r0]
+        cmp r0, #0
+        beq play_without_manager
+        bl 0x02028b54
+        mov r4, r0
+        mov r0, #0
+        mov r1, r5
+        bl 0x0200c320
+        mov r5, r0
+        mov r0, r4
+        bl 0x02028b54
+        mov r0, r5
+        pop {r3, r4, r5, pc}
+
+    play_without_manager:
+        mov r0, #0
+        mov r1, r5
+        bl 0x0200c320
+        pop {r3, r4, r5, pc}
+
+    ui_manager:
+        .word 0x0228764c
+        ''',
+    )
+    save_menu_helper_address = ui_sound_helper_address + len(ui_sound_helper)
     save_menu_helper = assemble(
         save_menu_helper_address,
         """
@@ -2785,19 +2848,19 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         movne r1, #0x23
         moveq r1, #0x24
         mov r0, #0
-        bl 0x0200c320
+        bl MENU_SOUND
         b done
 
     cursor_sound:
         mov r0, #0
-        mov r1, #0x35
-        bl 0x0200c320
+        mov r1, #0x29
+        bl MENU_SOUND
         b done
 
     locked_sound:
         mov r0, #0
         mov r1, #0x36
-        bl 0x0200c320
+        bl MENU_SOUND
 
     done:
         bl update_focus
@@ -2940,7 +3003,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word last_state_value
     last_state_value:
         .word -1
-        """,
+        """.replace('MENU_SOUND', f'0x{ui_sound_helper_address:08x}'),
     )
 
     pause_capture_address = save_menu_helper_address + len(save_menu_helper)
@@ -3658,6 +3721,46 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         """,
     )
 
+    lock_pitch_address = title_heartbeat_address + len(title_heartbeat)
+    lock_pitch_helper = assemble(
+        lock_pitch_address,
+        f'''
+        push {{r4, lr}}
+        mov r4, r12
+        bl 0x{ui_sound_helper_address:08x}
+        tst r4, #0x8000
+        movne r1, #0x40
+        blne 0x0200c4d0
+        pop {{r4, pc}}
+        ''',
+    )
+
+    menu_audio_routines = (
+        (medal_helper_address, medal_helper),
+        (battle_helper_address, battle_helper),
+        (signup_helper_address, signup_helper),
+        (medal_list_helper_address, medal_list_helper),
+        (music_list_helper_address, music_list_helper),
+        (reading_detail_helper_address, reading_detail_helper),
+        (pause_helper_address, pause_helper),
+        (result_menu_address, result_menu),
+        (title_chord_sound_address, title_chord_sound),
+    )
+    (
+        medal_helper,
+        battle_helper,
+        signup_helper,
+        medal_list_helper,
+        music_list_helper,
+        reading_detail_helper,
+        pause_helper,
+        result_menu,
+        title_chord_sound,
+    ) = (
+        route_ui_sound_calls(address, code, ui_sound_helper_address)
+        for address, code in menu_audio_routines
+    )
+
     extension = (
         shared_state
         + touch_event_dispatch
@@ -3667,6 +3770,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         + medal_list_helper
         + music_list_helper
         + reading_detail_helper
+        + ui_sound_helper
         + save_menu_helper
         + pause_capture
         + pause_helper
@@ -3680,6 +3784,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         + result_menu
         + title_chord_sound
         + title_heartbeat
+        + lock_pitch_helper
     )
     expected_address = install_arm9_extension(rom, extension)
     if expected_address != extension_address:
@@ -3694,6 +3799,20 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         rom, 0x02053184,
         assemble(0x02053184, f"b 0x{title_heartbeat_address:08x}"),
     )
+    write_arm9(
+        rom, 0x02038280,
+        assemble(0x02038280, f'bl 0x{lock_pitch_address:08x}'),
+    )
+    _, game_base, game_size, _, game_start, _ = overlay_info(rom, 18)
+    game_helper_address = 0x0228F220
+    game_helper_start = game_start + game_helper_address - game_base
+    game_helper_code = bytes(rom[game_helper_start : game_start + game_size])
+    game_helper_audio = route_ui_sound_calls(
+        game_helper_address, game_helper_code, ui_sound_helper_address
+    )
+    if game_helper_audio == game_helper_code:
+        raise ValueError('Game Select UI sound calls were not found')
+    write_overlay(rom, 18, game_helper_address, game_helper_audio)
     medal_update_hook = assemble(
         0x02287A64, f"b 0x{medal_helper_address:08x}"
     )

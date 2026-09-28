@@ -135,7 +135,9 @@ def main() -> None:
                     playable = word(emu, pointer + 8) != 0
                     is_target = playable and mode != 0 and selected == target
                     raised = 0x40 in pitches
-                    assert 0x35 in sounds, f'No cursor sound at tile {index}'
+                    assert 0x3e in sounds or 0x55 in sounds, (
+                        f'No audible cursor sound at tile {index}: {sounds}, {pitches}'
+                    )
                     assert 0xFFFFFFC0 not in pitches, (
                         f'Playable game {index} received a locked cue: {pitches}'
                     )

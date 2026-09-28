@@ -115,7 +115,7 @@ def main() -> None:
             if previous is not None:
                 verify_focus(previous, 'slot')
             assert slot_cursor() == expected
-            assert (0, 0x35) in sounds[before_sounds:], "Missing slot cursor sound"
+            assert (0, 0x29) in sounds[before_sounds:], "Missing slot cursor sound"
 
         before_sounds = len(sounds)
         press(emu, Keys.KEY_A, after=180)
@@ -147,7 +147,7 @@ def main() -> None:
             if previous is not None:
                 verify_focus(previous, 'grid')
             assert item_cursor() == expected
-            assert (0, 0x35) in sounds[before_sounds:], "Missing name cursor sound"
+            assert (0, 0x29) in sounds[before_sounds:], "Missing name cursor sound"
 
         press(emu, Keys.KEY_A, after=180)
         assert state() == 6, f"A did not open confirmation: state={state()}"

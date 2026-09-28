@@ -62,7 +62,7 @@ choices. The selected slot, name-grid item and Yes/No choice are visibly
 highlighted. All four arrows cycle through the three slots; `A` opens the
 highlighted slot. Confirmation starts on No; press left or up for Yes. `A`
 selects and `B` cancels. Navigation, confirmation and cancellation play
-distinct UI cues; touch still works.
+UI cues from the game's loaded menu bank; touch still works.
 
 On an occupied slot, `A` opens Start, Change Label, Erase and Back. Use the
 D-pad to move through them; `A` activates the selected option and `B` returns
@@ -90,8 +90,10 @@ Lessons, and Battle of the Bands) open with `A`. Guitar Lessons can take
 several seconds to render after selection. The original touch entry for
 Medal Corner was checked independently.
 
-The cursor sound rises by one semitone only on the current active Perfect
-target. Inactive campaigns and unrelated games use the normal cue.
+The native game-selection cursor sound rises by one semitone on an active
+Perfect target. Inactive campaigns and unrelated games use the normal cue.
+The raised cue was checked with a simulated active Perfect flag in the
+emulator; a naturally scheduled Perfect has not been retested on this build.
 
 ## Pause
 
@@ -103,7 +105,8 @@ and reopening pause starts with Continue selected again.
 
 ## Touchscreen lock
 
-Press both shoulder buttons to lock and again to unlock. Lock uses UI cue
-`0x24`; unlock uses UI cue `0x23`, instead of the game-like cursor/reject cues. There
-is not yet an on-screen lock/unlock message. Sound feedback and actual touch
-suppression must both be checked when testing this feature.
+Press both shoulder buttons to lock and again to unlock. Both transitions
+use UI cue `0x23`; locking raises its pitch by one semitone, while unlocking
+keeps its original pitch. There is not yet an on-screen lock/unlock message.
+Sound playback and actual touch suppression were checked in a muted emulator;
+the audible timbre and physical DS hardware remain untested.
