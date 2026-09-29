@@ -200,8 +200,11 @@ def main() -> None:
             )
             events.clear()
             press(emu, Keys.KEY_RIGHT, hold=8, after=30)
-            audible(0x35)
-            print('pause_cursor=played')
+            audible(0x29)
+            assert [event['id'] for event in events] == [0x29], (
+                'Pause navigation played an extra Game Select cue', events
+            )
+            print('pause_cursor=save_style_played')
     finally:
         emu.volume_set(0)
         emu.destroy()

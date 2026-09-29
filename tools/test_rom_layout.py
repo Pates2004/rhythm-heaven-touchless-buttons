@@ -4,7 +4,16 @@ import argparse
 from pathlib import Path
 import struct
 
-from build_touchless_buttons import overlay_info
+from build_touchless_buttons import nitrofs_file_info, overlay_info
+
+
+def overlay_file_ids(rom: bytes) -> set[int]:
+    ids = set()
+    for header in (0x50, 0x58):
+        table, size = struct.unpack_from('<II', rom, header)
+        for offset in range(table, table + size, 0x20):
+            ids.add(struct.unpack_from('<I', rom, offset + 0x18)[0])
+    return ids
 
 
 def main() -> None:
@@ -44,6 +53,28 @@ def main() -> None:
             base[original_start : original_start + 8]
         ), 'The first ARM instructions of overlay 0 were corrupted'
         assert overlay_end - overlay_start == original_end - original_start
+        base_fat, base_fat_size = struct.unpack_from('<II', base, 0x48)
+        assert fat_size == base_fat_size, 'File count changed'
+        title_files = {
+            nitrofs_file_info(base, name)[0]
+            for name in (
+                'grapharc/title/title_bg.NCGR_LZ',
+                'grapharc/title/title_bg.NSCR_LZ',
+                'grapharc/title/title_bg.NCLR',
+            )
+        }
+        excluded_files = title_files | overlay_file_ids(base)
+        game_assets = 0
+        for file_id, offset in enumerate(range(fat_start, fat_start + fat_size, 8)):
+            if file_id in excluded_files:
+                continue
+            start, end = struct.unpack_from('<II', rom, offset)
+            original_file = struct.unpack_from('<II', base, base_fat + file_id * 8)
+            assert rom[start:end] == base[original_file[0]:original_file[1]], (
+                'Game asset differs from Touchless', file_id
+            )
+            game_assets += 1
+        print(f'touchless_game_assets=identical files={game_assets}')
     print(f'rom_layout=ok files={len(entries)} arm9_end=0x{arm9_end:x} '
           f'overlay0_start=0x{overlay_start:x}')
 

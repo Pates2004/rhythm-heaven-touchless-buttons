@@ -168,7 +168,7 @@ def main() -> None:
                                                else tiles[actual])
             cues = CURSOR_CUES.intersection(sounds)
             raised = [(handle, pitch) for handle, pitch, previous in pitches
-                      if previous == 0x7f and pitch == previous + 0x40]
+                      if previous == 0 and pitch == 0x40]
             if actual == before:
                 assert not cues, ('Sound at boundary', key, before, sounds)
                 assert not raised, ('Perfect cue at boundary', key, before, pitches)
@@ -190,7 +190,7 @@ def main() -> None:
                     ), ('Pitch did not reach the native cursor sound', raised)
                     perfect_verified += 1
                 if actual == locked_index:
-                    assert any((previous, pitch) == (0x7f, 0x3f)
+                    assert any((previous, pitch) == (0, 0xffffffc0)
                                for _, pitch, previous in pitches), (
                         'No distinct locked-game pitch', actual, sounds, pitches
                     )

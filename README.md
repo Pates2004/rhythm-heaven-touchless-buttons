@@ -79,6 +79,18 @@ confirmation and cancellation have UI cues, Game Select plays a confirmation
 cue when A opens a playable game's description, and L+R uses the same UI cue
 at different pitches. Save-menu and Game Select UI cues were verified through
 the sound bank and sequence-start path, not merely by logging API calls.
+The pause cursor now uses the save-slot cursor cue. A shared sound-call fix
+restores the original stack pitch for Game Select touch, game entry, practice
+effects, and opening pause. The Perfect cursor and touch-lock cues retain
+their deliberate one-semitone offsets. A byte comparison found all 1,762
+non-overlay game assets unchanged from Touchless, excluding the three title
+graphics edited for the A+B prompt. These checks were performed with muted
+audio. A 1,007-frame tutorial replay matched the original Touchless sound
+call in sound IDs, pitch calls and sampled DS channel registers; the previous
+release fails this comparison on practice B. The new build also passed an
+entry, A/B/X/Y input and pause-pitch check across all 50 games. These tests
+do not establish a successful scored note or substitute for listening to
+the tutorial piano.
 On the previous release, 50 game states yielded 550 matching button-input
 traces against Touchless. The current release has a fresh Built to Scale
 practice-state parity check and an independent 50-game entry/action/pause run.

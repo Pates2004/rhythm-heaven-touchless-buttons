@@ -3301,7 +3301,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         mov r2, r3
         str r2, [r7, #8]
         mov r0, #0
-        mov r1, #0x35
+        mov r1, #0x29
         bl 0x0200c320
         b finish
 
@@ -3956,6 +3956,8 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     # This original overlay-0 call plays the native Game Select cursor sound.
     # Convert its cue only during a D-pad tile movement, never during gameplay
     # or a touchscreen-triggered Game Select call.
+    # The native sound function reads pitch from the caller's stack; restore
+    # this wrapper's stack frame before the tail call.
     game_cursor_audio_address = lock_pitch_address + len(lock_pitch_helper)
     game_cursor_audio = assemble(
         game_cursor_audio_address,
@@ -3980,8 +3982,8 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         movlt r2, #0x29
 
     play_native:
-        bl 0x02014520
-        pop {r3, pc}
+        pop {r3, lr}
+        b 0x02014520
 
     cursor_sound_flag:
         .word 0x0228f218

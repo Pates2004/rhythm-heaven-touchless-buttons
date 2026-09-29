@@ -86,7 +86,7 @@ def main() -> None:
         load()
         before_sounds = len(sounds)
         press(emu, Keys.KEY_RIGHT, hold=8, after=20)
-        assert (0, 0x35) in sounds[before_sounds:], "Missing pause cursor sound"
+        assert (0, 0x29) in sounds[before_sounds:], "Missing save-style pause cursor sound"
         still_paused = emu.screenshot()
         assert changed_pixels(paused, still_paused) > 0, (
             'D-pad did not visibly focus the Quit button'
@@ -94,7 +94,7 @@ def main() -> None:
         for key in (Keys.KEY_RIGHT, Keys.KEY_UP, Keys.KEY_DOWN):
             before_sounds = len(sounds)
             press(emu, key, hold=8, after=20)
-            assert (0, 0x35) not in sounds[before_sounds:], (
+            assert (0, 0x29) not in sounds[before_sounds:], (
                 f'Pause cursor sounded past its boundary on {key}'
             )
         press(emu, Keys.KEY_LEFT, hold=8, after=20)
@@ -103,7 +103,7 @@ def main() -> None:
         )
         before_sounds = len(sounds)
         press(emu, Keys.KEY_LEFT, hold=8, after=20)
-        assert (0, 0x35) not in sounds[before_sounds:], (
+        assert (0, 0x29) not in sounds[before_sounds:], (
             'Pause cursor sounded before Continue'
         )
         press(emu, Keys.KEY_A, Keys.KEY_B, hold=8, after=30)

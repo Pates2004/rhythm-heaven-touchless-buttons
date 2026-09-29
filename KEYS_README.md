@@ -132,7 +132,8 @@ the previous release and was repeated with refreshed code, not a fresh save.
 
 While a minigame is paused, use Left/Right to move between Continue and Quit.
 Up/Down and directions past either end have no effect.
-The selected button visibly darkens and moving plays a cursor sound. `A`
+The selected button visibly darkens and moving plays the same cursor cue
+as save-slot navigation (0x29), not the Game Select game cue (0x35). `A`
 activates the selected choice; `B` resumes the game even if Quit was selected.
 The original touchscreen buttons still work when touch is unlocked. Closing
 and reopening pause starts with Continue selected again.

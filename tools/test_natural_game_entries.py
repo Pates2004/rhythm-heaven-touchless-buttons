@@ -39,6 +39,10 @@ def main() -> None:
         '--check-pause', action='store_true',
         help='Open native pause, visibly select Quit, and return by buttons.',
     )
+    parser.add_argument(
+        '--check-audio-pitch', action='store_true',
+        help='Reject raised entry pitch; also check pause with --check-pause.',
+    )
     args = parser.parse_args()
     if any(index not in GAME_INDICES for index in args.indices):
         parser.error('Every requested index must be a game tile, not a side item or slider')
@@ -49,6 +53,7 @@ def main() -> None:
     emu = DeSmuME()
     scene = [0]
     sounds: list[tuple[int, int]] = []
+    native_audio: list[tuple[int, int]] = []
     action = ['']
     events: dict[str, Counter[tuple[int, int, int, int]]] = {}
     try:
@@ -65,6 +70,15 @@ def main() -> None:
             sounds.append((registers.r0 & 0xFFFFFFFF, registers.r1 & 0xFFFFFFFF))
 
         emu.memory.register_exec(0x0200C320, capture_sound)
+        if args.check_audio_pitch:
+            def capture_native(_address: int, _size: int) -> None:
+                registers = emu.memory.register_arm9
+                native_audio.append((
+                    registers.r2 & 0xFFFFFFFF,
+                    emu.memory.unsigned.read_long(registers.r13 & 0xFFFFFFFF),
+                ))
+
+            emu.memory.register_exec(0x02014520, capture_native)
         if args.exercise_actions:
             def capture_event(_address: int, _size: int) -> None:
                 if not action[0]:
@@ -79,6 +93,7 @@ def main() -> None:
 
             emu.memory.register_exec(0x02006418, capture_event)
 
+        completed = 0
         for target in args.indices:
             emu.savestate.load_file(str(args.savestate.resolve()))
             emu.volume_set(0)
@@ -122,7 +137,14 @@ def main() -> None:
             assert (0, 0x24) in sounds[sound_start:], (
                 f'A did not play the confirmation cue for game {target}'
             )
+            native_audio.clear()
             press(emu, Keys.KEY_A, hold=8, after=360)
+            if args.check_audio_pitch:
+                entry_cues = [pitch for cue, pitch in native_audio
+                              if cue in (0x24, 0x29)]
+                assert entry_cues and all(pitch == 0 for pitch in entry_cues), (
+                    f'Game {target} entry raised a native cue', native_audio
+                )
             for _ in range(60):
                 overlays = {i for _, i in identify_overlay(emu, rom)[:2]}
                 if 18 not in overlays and changed_pixels(before, emu.screenshot()):
@@ -175,7 +197,14 @@ def main() -> None:
                     )
             if args.check_pause:
                 press(emu, Keys.KEY_SELECT, hold=8, after=180)
+                native_audio.clear()
                 press(emu, Keys.KEY_START, hold=8, after=30)
+                if args.check_audio_pitch:
+                    pause_cues = [pitch for cue, pitch in native_audio if cue == 0x31]
+                    assert pause_cues and all(pitch == 0 for pitch in pause_cues), (
+                        f'Game {target} pause raised the native opening cue',
+                        native_audio
+                    )
                 memory = emu.memory.unsigned
                 assert memory.read_long(0x02264B54) == 0x0203DB34 and (
                     memory.read_long(0x02264B54 + 0x54) & 2
@@ -213,6 +242,10 @@ def main() -> None:
                 f'pause={"ok" if args.check_pause else "not_checked"}',
                 flush=True,
             )
+            completed += 1
+        print('game_entries_checked={} audio_pitch={}'.format(
+            completed, 'ok' if args.check_audio_pitch else 'not_checked'
+        ), flush=True)
     finally:
         emu.volume_set(0)
         emu.destroy()

@@ -40,6 +40,7 @@ def main() -> None:
     select = [0]
     sounds: list[int] = []
     pitches: list[tuple[int, int, int]] = []
+    native_arguments: list[tuple[int, int]] = []
     events: list[tuple[int, int, int, int]] = []
     touch_states: list[tuple[int, int, int, int]] = []
     capture_touch_state = [False]
@@ -63,6 +64,11 @@ def main() -> None:
             pitches.append((handle, regs.r1 & 0xffffffff,
                             memory.read_long(handle + 0x1c) if handle else 0))
 
+        def capture_native(_address: int, _size: int) -> None:
+            regs = emu.memory.register_arm9
+            native_arguments.append((regs.r2 & 0xffffffff,
+                                     memory.read_long(regs.r13 & 0xffffffff)))
+
         def capture_event(_address: int, _size: int) -> None:
             regs = emu.memory.register_arm9
             stack = regs.r13 & 0xffffffff
@@ -82,6 +88,7 @@ def main() -> None:
         emu.memory.register_exec(0x0228acac, capture_select)
         emu.memory.register_exec(0x0200c320, capture_sound)
         emu.memory.register_exec(0x0200c4d0, capture_pitch)
+        emu.memory.register_exec(0x02014520, capture_native)
         emu.memory.register_exec(0x02006418, capture_event)
         emu.memory.register_exec(0x02005ebc, capture_state)
 
@@ -94,6 +101,7 @@ def main() -> None:
             sounds.clear()
             pitches.clear()
             events.clear()
+            native_arguments.clear()
 
         def white_text() -> bool:
             return bool(world[0] and memory.read_long(world[0] + 0x138))
@@ -202,13 +210,40 @@ def main() -> None:
             press(emu, Keys.KEY_X, hold=18, after=4)
             capture_touch_state[0] = False
             assert touch_states != idle, 'X did not change the native Touchless state'
-            assert not any(pitch == 0xbf for _, pitch, _ in pitches), (
+            assert not any(pitch == 0x40 for _, pitch, _ in pitches), (
                 'A Perfect cursor pitch leaked into practice flick', pitches
+            )
+            load(practice)
+            press(emu, Keys.KEY_B, hold=8, after=60)
+            assert 0x02 in sounds and all(pitch == 0 for _, pitch, _ in pitches), (
+                'Practice B inherited the menu wrapper pitch', sounds, pitches
+            )
+            assert native_arguments and all(value == 0 for _, value in native_arguments), (
+                'Practice B passed a nonzero stack pitch to the native player',
+                native_arguments
             )
             print('built_to_scale_practice_flick=touch_state_changes_without_perfect_pitch')
 
         load(args.game_select)
         assert select[0], 'No Game Select scene'
+        if memory.read_long(select[0] + 0x118c):
+            press(emu, Keys.KEY_B, hold=8, after=240)
+        sounds.clear()
+        pitches.clear()
+        native_arguments.clear()
+        touch(emu, 64, 96, hold=8, after=60)
+        assert 0x35 in sounds and 0x36 in sounds, (
+            'Physical touch did not play the native game tile cues', sounds
+        )
+        assert native_arguments and all(value == 0 for _, value in native_arguments), (
+            'Physical Game Select touch passed a nonzero stack pitch', native_arguments
+        )
+        assert pitches and all(pitch == 0 for _, pitch, _ in pitches), (
+            'Physical Game Select touch raised its cues', pitches
+        )
+        print('game_select_physical_touch=native_pitch_preserved')
+
+        load(args.game_select)
         if memory.read_long(select[0] + 0x118c):
             press(emu, Keys.KEY_B, hold=8, after=240)
         source = memory.read_long(0x0228f20c)
@@ -225,25 +260,54 @@ def main() -> None:
         pitches.clear()
         press(emu, Keys.KEY_DOWN, hold=4, after=30)
         assert memory.read_long(0x0228f20c) == target
-        assert 0x35 in sounds and any((pitch, previous) == (0xbf, 0x7f)
+        assert 0x35 in sounds and any((pitch, previous) == (0x40, 0)
                                        for _, pitch, previous in pitches), (
             'Perfect must raise only the native cursor by one semitone', pitches
+        )
+        assert native_arguments and all(value == 0 for _, value in native_arguments), (
+            'Perfect navigation changed the native stack pitch', native_arguments
         )
         sounds.clear()
         pitches.clear()
         press(emu, Keys.KEY_A, hold=8, after=180)
-        assert 0x24 in sounds and not any(pitch == 0xbf for _, pitch, _ in pitches), (
+        assert 0x24 in sounds and not any(pitch != 0 for _, pitch, _ in pitches), (
             'Game confirmation inherited the Perfect pitch', sounds, pitches
         )
         sounds.clear()
         pitches.clear()
-        press(emu, Keys.KEY_A, hold=8, after=600)
+        press(emu, Keys.KEY_A, hold=8, after=20)
+        assert 0x29 in sounds and 0x24 in sounds
+        assert pitches and all(pitch == 0 for _, pitch, _ in pitches), (
+            'Game entry changed native effect pitch', pitches
+        )
+        assert native_arguments and all(value == 0 for _, value in native_arguments), (
+            'Game entry passed a nonzero stack pitch', native_arguments
+        )
+        run_frames(emu, 580)
         assert 18 not in {overlay for _, overlay in identify_overlay(emu, rom)[:2]}
         assert memory.read_long(audio_flag) == 0
-        assert not any(pitch == 0xbf for _, pitch, _ in pitches), (
+        assert not any(pitch == 0x40 for _, pitch, _ in pitches), (
             'Minigame entry inherited the Perfect pitch', pitches
         )
         print('perfect=relative_cursor_pitch_only_confirmation_and_game_entry_native')
+
+        load(args.game_text)
+        press(emu, Keys.KEY_SELECT, hold=8, after=180)
+        sounds.clear()
+        pitches.clear()
+        native_arguments.clear()
+        press(emu, Keys.KEY_START, hold=8, after=30)
+        assert memory.read_long(0x02264b54 + 0x54) & 2, 'Pause did not open'
+        assert 0x31 in sounds and pitches and all(pitch == 0 for _, pitch, _ in pitches), (
+            'Opening pause raised the native effect', sounds, pitches
+        )
+        assert native_arguments and all(value == 0 for _, value in native_arguments), (
+            'Pause opening passed a nonzero stack pitch', native_arguments
+        )
+        sounds.clear()
+        press(emu, Keys.KEY_RIGHT, hold=8, after=30)
+        assert sounds == [0x29], ('Pause did not use the save cursor cue', sounds)
+        print('pause_start=native_pitch pause_cursor=save_cue')
     finally:
         emu.volume_set(0)
         emu.destroy()

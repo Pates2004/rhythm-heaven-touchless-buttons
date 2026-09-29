@@ -133,7 +133,7 @@ def main() -> None:
             assert not any(pitch - previous == 0x40
                            for _, pitch, previous in inactive[1])
             assert all((0, sound) in active[0] for sound in native_ids)
-            assert active[2] and (active[2], 0xbf, 0x7f) in active[1], (
+            assert active[2] and (active[2], 0x40, 0) in active[1], (
                 'Perfect pitch must raise the native cursor by one semitone'
             )
     finally:
