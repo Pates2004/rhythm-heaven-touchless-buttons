@@ -111,11 +111,17 @@ without stopping on the touchscreen slider. Left from the leftmost game
 column reaches the four extras; move through those with Up/Down and Right
 to return to the games. No direction wraps. A visible locked game is still
 selectable: its cursor cue is pitched down, and `A` plays the unavailable cue
-without starting it. Games use the original Touchless movement cue (0x3E)
-on D-pad navigation; the touch-on-game cue (0x35) remains available through
-touch. Extras use the save/pause cursor cue (0x29). `A` on a playable game opens its description with a
-confirmation sound; another `A` confirms OK and `B` closes it. Touch selection
-remains available when unlocked.
+without starting it. Games use the original game-touch cue (0x35) on D-pad
+navigation; physical touch still uses its original 0x35/0x36 sequence.
+The four extras on the far left and ordinary submenus use the save/pause
+cursor cue (0x29); the game lists inside Medal Corner use 0x35. Airboarder
+is a separate stage outside the 50-tile Game Select grid, so this navigation
+cue does not apply to it. The audible balance of the brief 0x35 cue over
+Game Select music still needs a player listening check.
+
+`A` on a playable game opens its description with a confirmation sound;
+another `A` confirms OK and `B` closes it. Touch selection remains available
+when unlocked.
 
 On a completed save, the four side entries (Cafe, Medal Corner, Guitar
 Lessons, and Battle of the Bands) open with `A`. Guitar Lessons can take
@@ -126,15 +132,15 @@ The game cursor sound rises by one semitone only on a game with a currently
 active Perfect challenge. Inactive campaigns, unrelated games and extras do
 not get that pitch change. The offset is relative to the game's original
 cursor pitch; selecting a game does not reuse it. This was checked with a
-RAM-simulated Perfect in muted DeSmuME; the earlier natural Perfect test used
-the previous release and was repeated with refreshed code, not a fresh save.
+RAM-simulated Perfect and a naturally active Perfect on a cold-imported
+profile in muted DeSmuME. Hearing still needs a separate check.
 
 ## Pause
 
 While a minigame is paused, use Left/Right to move between Continue and Quit.
 Up/Down and directions past either end have no effect.
 The selected button visibly darkens and moving plays the same cursor cue
-as save-slot navigation (0x29), not the Game Select game cue (0x3E). `A`
+as save-slot navigation (0x29), not the Game Select game cue (0x35). `A`
 activates the selected choice; `B` resumes the game even if Quit was selected.
 The original touchscreen buttons still work when touch is unlocked. Closing
 and reopening pause starts with Continue selected again.

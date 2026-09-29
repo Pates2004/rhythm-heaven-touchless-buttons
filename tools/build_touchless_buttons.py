@@ -2014,7 +2014,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         ldr r0, [r0, r5, lsl #2]
         bl 0x02285fb8
         mov r0, #0
-        mov r1, #0x35
+        mov r1, #0x29
         bl 0x0200c320
         b input_done
 
@@ -2144,7 +2144,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
 
     play_cursor_sound:
         mov r0, #0
-        mov r1, #0x35
+        mov r1, #0x29
         bl 0x0200c320
         b input_done
 
@@ -2260,7 +2260,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
 
     play_cursor_sound:
         mov r0, #0
-        mov r1, #0x35
+        mov r1, #0x29
         bl 0x0200c320
         b input_done
 
@@ -2579,7 +2579,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
 
     cursor_sound:
         mov r0, #0
-        mov r1, #0x35
+        mov r1, #0x29
         bl 0x0200c320
         b input_done
 
@@ -3953,10 +3953,9 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         ''',
     )
 
-    # Touch's 0x35 is too brief under Game Select music. Use the native
-    # Touchless horizontal movement cue for either D-pad tile direction;
-    # leave physical touch and gameplay cues alone. The native sound function
-    # reads pitch from the caller's stack, so restore the original frame.
+    # Reuse the original game-touch cursor cue for either D-pad direction.
+    # Only the navigation flag permits remapping; physical touch and gameplay
+    # retain their own sound calls and the caller's stack pitch argument.
     game_cursor_audio_address = lock_pitch_address + len(lock_pitch_helper)
     game_cursor_audio = assemble(
         game_cursor_audio_address,
@@ -3974,7 +3973,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         bne play_native
         ldr r3, cursor_index
         ldr r3, [r3]
-        mov r2, #0x3e
+        mov r2, #0x35
         cmp r3, #0x19
         blt play_native
         cmp r3, #0x1d

@@ -124,9 +124,9 @@ def main() -> None:
 
         expected_cues = {0x35} if args.replace_button_cue else NATIVE_CUES
         if args.expect_patched:
-            expected_cues = {0x3e}
+            expected_cues = {0x35}
             for direction in ('dpad_right', 'dpad_down'):
-                assert [sound for sound, _ in results[direction]] == [0x3e], (
+                assert [sound for sound, _ in results[direction]] == [0x35], (
                     direction, results[direction]
                 )
             assert all([sound for sound, _ in results[label]] == [0x35, 0x36]
@@ -135,7 +135,7 @@ def main() -> None:
                 results['dpad_left_extras']
             )
             assert [sound for sound, _ in results['dpad_extras_down']] == [0x29]
-            assert [sound for sound, _ in results['dpad_extras_right']] == [0x3e]
+            assert [sound for sound, _ in results['dpad_extras_right']] == [0x35]
         assert any(sound in expected_cues for sound, _ in results['dpad_right'])
         assert any(sound in expected_cues for sound, _ in results['dpad_down'])
         if args.expect_patched:

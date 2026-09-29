@@ -89,7 +89,7 @@ def main() -> None:
         press(emu, Keys.KEY_DOWN, hold=8, after=36)
         if word(emu, scene + 0xBC0) != 0 or renders:
             raise AssertionError(f"Reading cursor did not move: {renders}")
-        if 0x35 not in sounds:
+        if 0x29 not in sounds:
             raise AssertionError("Reading navigation has no audio feedback")
         if args.scrolled_state:
             destination = args.scrolled_state.resolve()

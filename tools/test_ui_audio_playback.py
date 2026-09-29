@@ -19,7 +19,7 @@ def main() -> None:
     parser.add_argument('--empty-save', type=Path)
     parser.add_argument('--game-select', type=Path)
     parser.add_argument('--medal-menu', type=Path)
-    parser.add_argument('--medal-list', type=Path)
+    parser.add_argument('--medal-list', type=Path, action='append')
     parser.add_argument('--reading-menu', type=Path)
     parser.add_argument('--music-menu', type=Path)
     parser.add_argument('--minigame', type=Path)
@@ -155,10 +155,10 @@ def main() -> None:
             events.clear()
             press(emu, Keys.KEY_RIGHT, hold=8, after=40)
             cursor = next((event for event in events
-                           if event['id'] == 0x3e
+                           if event['id'] == 0x35
                            and event['bank'] and event['started']), None)
             assert cursor is not None, f'No Game Select movement cue: {events}'
-            assert [event['id'] for event in events] == [0x3e], (
+            assert [event['id'] for event in events] == [0x35], (
                 f'Game Select played duplicate or unrelated cues: {events}'
             )
             print('game_select=movement_cursor_played_without_duplicate')
@@ -179,17 +179,23 @@ def main() -> None:
         if args.medal_menu:
             load(args.medal_menu)
             press(emu, Keys.KEY_DOWN, hold=8, after=120)
-            audible(0x35)
+            audible(0x29)
             print('medal_corner_cursor=played')
 
-        for name, state in (('reading', args.reading_menu),
-                            ('music', args.music_menu),
-                            ('medal', args.medal_list)):
+        for name, state, cue in (('reading', args.reading_menu, 0x29),
+                                 ('music', args.music_menu, 0x29)):
             if state:
                 load(state)
                 press(emu, Keys.KEY_DOWN, hold=8, after=60)
-                audible(0x35)
+                audible(cue)
+                assert 0x35 not in (event['id'] for event in events), events
                 print(f'{name}_list_cursor=played')
+        for index, state in enumerate(args.medal_list or []):
+            load(state)
+            press(emu, Keys.KEY_DOWN, hold=8, after=60)
+            audible(0x35)
+            assert 0x29 not in (event['id'] for event in events), events
+            print(f'medal_list_{index}_cursor=game_cue_played')
 
         if args.minigame:
             load(args.minigame)

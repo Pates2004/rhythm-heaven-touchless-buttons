@@ -72,7 +72,7 @@ def main() -> None:
             raise AssertionError(f'Viewport did not stop at the last row: {offsets}')
         before_sounds = len(sounds)
         press(emu, Keys.KEY_DOWN, hold=1, after=10)
-        if word(emu, scene + 0xBC0) != count - 5 or 0x35 in sounds[before_sounds:]:
+        if word(emu, scene + 0xBC0) != count - 5 or 0x29 in sounds[before_sounds:]:
             raise AssertionError('Reading cursor moved or sounded past the last row')
         if len(renders) < count - 5:
             raise AssertionError(f'Viewport was not redrawn: {len(renders)} renders')
@@ -83,7 +83,7 @@ def main() -> None:
         assert word(emu, scene + 0xBC0) == 0
         before_sounds = len(sounds)
         press(emu, Keys.KEY_UP, hold=1, after=10)
-        assert word(emu, scene + 0xBC0) == 0 and 0x35 not in sounds[before_sounds:]
+        assert word(emu, scene + 0xBC0) == 0 and 0x29 not in sounds[before_sounds:]
 
         press(emu, Keys.KEY_A, hold=8, after=180)
         if not any(overlay_id == 49 for _, overlay_id in identify_overlay(emu, rom)[:3]):

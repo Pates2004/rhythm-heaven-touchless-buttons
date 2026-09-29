@@ -13,7 +13,7 @@ GAME_SELECT_UPDATE = 0x0228ACAC
 CURSOR_INDEX = 0x0228F20C
 TILE_VTABLE = 0x0228D3E0
 GAME_INDICES = tuple(range(25)) + tuple(range(30, 55))
-NATIVE_CUES = {0x3e}
+NATIVE_CUES = {0x35}
 
 
 def word(emu: DeSmuME, address: int) -> int:

@@ -17,6 +17,7 @@ CASES = {
     'reading': (0x022884B0, None),
     'music': (0x022884B0, None),
 }
+GAME_LISTS = {'medal-list'}
 
 
 def main() -> None:
@@ -65,13 +66,17 @@ def main() -> None:
             def direction(key: int, moves: bool) -> None:
                 sounds.clear()
                 press(emu, key, hold=4, after=24)
-                assert (0x35 in sounds) == moves, (name, key, moves, sounds)
+                cue = 0x35 if name in GAME_LISTS else 0x29
+                cursor_cues = [sound for sound in sounds if sound in (0x29, 0x35)]
+                assert cursor_cues == ([cue] if moves else []), (
+                    name, key, moves, sounds
+                )
                 assert emu.is_running(), (name, 'Emulator stopped')
 
             callbacks.clear()
             sounds.clear()
             press(emu, Keys.KEY_A, Keys.KEY_B, hold=8, after=32)
-            assert not callbacks and 0x35 not in sounds, (
+            assert not callbacks and not {0x29, 0x35}.intersection(sounds), (
                 name, 'A+B activated a menu item', callbacks, sounds
             )
             for key in (Keys.KEY_UP, Keys.KEY_LEFT, Keys.KEY_RIGHT):

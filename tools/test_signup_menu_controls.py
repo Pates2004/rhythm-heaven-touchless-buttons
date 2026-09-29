@@ -13,7 +13,7 @@ from test_game_select_progression import refresh_input_patch
 
 OVERLAY_ID = 57
 UPDATE_ADDRESS = 0x02287DD4
-CURSOR_SOUND = 0x35
+CURSOR_SOUND = 0x29
 
 
 def word(emu: DeSmuME, address: int) -> int:

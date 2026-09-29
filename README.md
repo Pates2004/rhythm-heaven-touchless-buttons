@@ -54,11 +54,11 @@ visible columns, automatically scrolling past the touchscreen slider. A visible
 locked game remains reachable and has its own audible cue; an active Perfect
 raises only its target game's cursor cue by one semitone. Menu navigation is
 bounded and follows each screen's layout rather than wrapping.
-Game tiles use the original Touchless horizontal movement sound for D-pad
-navigation. The shorter touch-on-game cue remains exclusive to physical touch;
-extras use the same cursor cue as save selection and pause. The Game Select
-movement sound differs from the older pause cue, which was too brief to hear
-reliably over the Game Select music. In the supplied DeSmuME configuration,
+Game tiles use the original game-touch cursor cue for D-pad navigation;
+physical touch still plays its normal contact and release cues. Extras and
+ordinary submenus use the save/pause cursor cue; game lists inside Medal Corner
+use the game cue. The short game cue still needs a listening check against the
+Game Select music. In the supplied DeSmuME configuration,
 keyboard Z is DS A (confirm) and keyboard A is DS X.
 
 ## Verification

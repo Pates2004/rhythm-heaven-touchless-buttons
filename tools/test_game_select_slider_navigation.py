@@ -34,7 +34,7 @@ def main() -> None:
                         help='Emulate the intermediate 30-game layout in RAM only.')
     parser.add_argument('--no-refresh', action='store_true')
     parser.add_argument('--game-cue', type=lambda value: int(value, 0),
-                        default=0x3e)
+                        default=0x35)
     parser.add_argument('--debug-audio', action='store_true')
     args = parser.parse_args()
     if args.natural and args.ram_game_limit:
