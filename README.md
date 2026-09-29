@@ -51,7 +51,7 @@ raises only its target game's cursor cue by one semitone. Menu navigation is
 bounded and follows each screen's layout rather than wrapping.
 Game tiles use the original touch-on-game sound when navigated with the D-pad;
 extras have a separate cursor sound. In the supplied DeSmuME configuration,
-keyboard X is DS A (confirm) and keyboard A is DS Y.
+keyboard Z is DS A (confirm) and keyboard A is DS X.
 
 ## Verification
 

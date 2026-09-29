@@ -23,17 +23,17 @@ emulator after switching ROMs; old savestates are not compatible.
 
 | DS input | Project DeSmuME keyboard | Project melonDS keyboard |
 | --- | --- | --- |
-| `A` / `B` | `X` / `Z` | `Z` / `X` |
-| `X` / `Y` | `S` / `A` | `A` / `S` |
+| `A` / `B` | `Z` / `X` | `Z` / `X` |
+| `X` / `Y` | `A` / `S` | `A` / `S` |
 | D-pad | Arrow keys | Arrow keys |
 | `L` / `R` | `Q` / `W` | `Q` / `W` |
-| `Select` / `Start` | Shift / Enter | Space / Enter |
+| `Select` / `Start` | Space / Enter | Space / Enter |
 
-Press `X+Z` in DeSmuME or `Z+X` in melonDS to activate the DS title-screen
-`A+B` shortcut. On the save list, press **keyboard X alone** to select a slot
-in this DeSmuME configuration: keyboard A is DS Y, not DS A. After the title,
-`X+Z` is not a selection shortcut. Two keyboard keys pressed a frame apart
-can be seen as separate inputs, so use X alone for confirmation.
+Press `Z+X` in either emulator to activate the DS title-screen `A+B`
+shortcut. On the save list, press **keyboard Z alone** to select a slot
+in this DeSmuME configuration: keyboard A is DS X, not DS A. After the title,
+`Z+X` is not a selection shortcut. Two keyboard keys pressed a frame apart
+can be seen as separate inputs, so use Z alone for confirmation.
 
 The title shortcut plays the slide success cue (0x3B). A physical slide also
 plays two contact cues (0x3A) while the image is held, before the success
