@@ -30,7 +30,14 @@ emulator after switching ROMs; old savestates are not compatible.
 | `Select` / `Start` | Shift / Enter | Space / Enter |
 
 Press `X+Z` in DeSmuME or `Z+X` in melonDS to activate the DS title-screen
-`A+B` shortcut. It plays the same success cue as the original title slide.
+`A+B` shortcut. On the save list, press **keyboard X alone** to select a slot
+in this DeSmuME configuration: keyboard A is DS Y, not DS A. After the title,
+`X+Z` is not a selection shortcut. Two keyboard keys pressed a frame apart
+can be seen as separate inputs, so use X alone for confirmation.
+
+The title shortcut plays the slide success cue (0x3B). A physical slide also
+plays two contact cues (0x3A) while the image is held, before the success
+cue; A+B does not simulate that contact phase. The original slide still works.
 
 During minigames, A/B/X/Y and the D-pad follow the original Skelux Touchless
 input handler. They are not interchangeable with the menu commands: B backs
@@ -57,17 +64,22 @@ designed to be held sideways, so this moves the graphic upward in its normal
 orientation. Old emulator savestates can contain incompatible code and scene
 pointers. Physical DS hardware has not been tested.
 
-Use the D-pad to choose a save slot or navigate the name grid and confirmation
-choices. The selected slot, name-grid item and Yes/No choice are visibly
-highlighted. All four arrows cycle through the three slots; `A` opens the
-highlighted slot. Confirmation starts on No; press left or up for Yes. `A`
-selects and `B` cancels. Navigation, confirmation and cancellation play
-UI cues from the game's loaded menu bank; touch still works.
+Use Up/Down to choose one of the three save slots; the cursor stops at either
+end, and Left/Right do not change slots. In the name grid, Left/Right move
+within a three-item row and Up/Down move between its five rows. The cursor
+does not wrap. Confirmation starts on No: press Left for Yes or Right for No.
+`A` selects, `B` cancels, and `A+B` does nothing outside the title. Save slots
+and grid items have a visible focus and an audible movement cue. Some native
+confirmation buttons do not visibly change when focused; their movement cue
+and `A` still work. The original touch controls remain available.
 
-On an occupied slot, `A` opens Start, Change Label, Erase and Back. Use the
-D-pad to move through them; `A` activates the selected option and `B` returns
-to the slots. Erase confirmation defaults to No. Move left/up to Yes and press
-`A` to erase; `B` cancels. The original touch buttons still work.
+On an occupied slot, `A` opens Start, Change Label, Erase and Back. From Start,
+Down goes to Change Label and Right to Erase. From Change Label, Right goes to
+Erase and Up returns to Start. From Erase, Left goes to Change Label, Up to
+Start and Down to Back; Up from Back returns to Erase. Other directions are
+silent at the edge. `A` activates the focused option and `B` returns to the
+slots. Erase confirmation defaults to No; press Left for Yes, then `A` to
+erase, or `B` to cancel. Touch still works.
 
 Some raw saves are 512 KiB files with a 64-Kbit (8 KiB) save followed by
 zero padding. DeSmuME may detect these as 4-Mbit saves and show empty slots.
@@ -79,25 +91,31 @@ DeSmuME Python backend was verified; other emulator import flows were not.
 
 ## Game Select
 
-The D-pad navigates game tiles without selecting the touchscreen slider. It
-also reaches available side menus. Moving between games plays a cursor cue;
-pressing `A` on a playable game plays a confirmation cue and opens its
-description. Press `A` again to confirm OK; `B` closes the description. Touch
-selection remains available when unlocked.
+Up/Down move through the five games in a column; Left/Right move between
+columns that are actually visible. Crossing a page scrolls automatically,
+without stopping on the touchscreen slider. Left from the leftmost game
+column reaches the four extras; move through those with Up/Down and Right
+to return to the games. No direction wraps. A visible locked game is still
+selectable: its cursor cue is pitched down, and `A` plays the unavailable cue
+without starting it. Unlocked games use the original touch-on-game cue (0x35),
+while extras use a different cursor cue (0x29). `A` on a playable game opens its description with a
+confirmation sound; another `A` confirms OK and `B` closes it. Touch selection
+remains available when unlocked.
 
 On a completed save, the four side entries (Cafe, Medal Corner, Guitar
 Lessons, and Battle of the Bands) open with `A`. Guitar Lessons can take
 several seconds to render after selection. The original touch entry for
 Medal Corner was checked independently.
 
-The native game-selection cursor sound rises by one semitone on an active
-Perfect target. Inactive campaigns and unrelated games use the normal cue.
-The raised cue was checked with a simulated active Perfect flag in the
-emulator; a naturally scheduled Perfect has not been retested on this build.
+The game cursor sound rises by one semitone only on a game with a currently
+active Perfect challenge. Inactive campaigns, unrelated games and extras do
+not get that pitch change. This was checked with both a naturally scheduled
+Perfect and RAM-simulated active/inactive states in muted DeSmuME.
 
 ## Pause
 
-While a minigame is paused, use the D-pad to move between Continue and Quit.
+While a minigame is paused, use Left/Right to move between Continue and Quit.
+Up/Down and directions past either end have no effect.
 The selected button visibly darkens and moving plays a cursor sound. `A`
 activates the selected choice; `B` resumes the game even if Quit was selected.
 The original touchscreen buttons still work when touch is unlocked. Closing

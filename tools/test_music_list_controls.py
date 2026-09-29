@@ -149,6 +149,22 @@ def main() -> None:
             raise AssertionError(f"A did not activate the selected song: {calls}")
 
         scene = load()
+        sounds.clear()
+        for _ in range(count + 3):
+            press(emu, Keys.KEY_DOWN, hold=1, after=8)
+        assert CURSOR_SOUND in sounds, 'Music list did not move down'
+        sounds.clear()
+        press(emu, Keys.KEY_DOWN, hold=1, after=8)
+        assert CURSOR_SOUND not in sounds, 'Sound past final music option'
+        sounds.clear()
+        for _ in range(count + 3):
+            press(emu, Keys.KEY_UP, hold=1, after=8)
+        assert CURSOR_SOUND in sounds, 'Music list did not move up'
+        sounds.clear()
+        press(emu, Keys.KEY_UP, hold=1, after=8)
+        assert CURSOR_SOUND not in sounds, 'Sound before first music option'
+
+        scene = load()
         back = word(emu, scene + 0xD08)
         calls.clear()
         press(emu, Keys.KEY_B, hold=8, after=30)

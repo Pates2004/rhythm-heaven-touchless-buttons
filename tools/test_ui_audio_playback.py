@@ -15,6 +15,7 @@ def main() -> None:
     )
     parser.add_argument('rom', type=Path)
     parser.add_argument('occupied_save', type=Path)
+    parser.add_argument('--occupied-options', type=Path)
     parser.add_argument('--empty-save', type=Path)
     parser.add_argument('--game-select', type=Path)
     parser.add_argument('--medal-menu', type=Path)
@@ -28,9 +29,16 @@ def main() -> None:
     emu = DeSmuME()
     events: list[dict[str, int]] = []
     pitches: list[tuple[int, int, int]] = []
+    game_scene = [0]
     try:
         emu.open(str(args.rom.resolve()))
         emu.volume_set(0)
+        emu.memory.register_exec(
+            0x0228acac,
+            lambda _address, _size: game_scene.__setitem__(
+                0, emu.memory.register_arm9.r0 & 0xffffffff
+            ),
+        )
 
         def play(_address: int, _size: int) -> None:
             regs = emu.memory.register_arm9
@@ -95,7 +103,7 @@ def main() -> None:
 
         if args.empty_save:
             load(args.empty_save)
-            press(emu, Keys.KEY_RIGHT, hold=8, after=40)
+            press(emu, Keys.KEY_DOWN, hold=8, after=40)
             audible(0x29)
             events.clear()
             press(emu, Keys.KEY_A, hold=8, after=180)
@@ -106,9 +114,10 @@ def main() -> None:
             print('empty_save_slots_and_name_grid=played')
 
         save_state = args.occupied_save
-        for key, sound_id in ((Keys.KEY_RIGHT, 0x29), (Keys.KEY_A, 0x24),
+        for key, sound_id in ((Keys.KEY_DOWN, 0x29), (Keys.KEY_A, 0x24),
                               (Keys.KEY_B, 0x23)):
-            load(save_state)
+            load(args.occupied_options if key == Keys.KEY_B
+                 and args.occupied_options else save_state)
             manager = emu.memory.unsigned.read_long(0x022786b0)
             press(emu, key, hold=8, after=40)
             result = audible(sound_id)
@@ -140,16 +149,28 @@ def main() -> None:
 
         if args.game_select:
             load(args.game_select)
-            press(emu, Keys.KEY_B, hold=8, after=240)
+            assert game_scene[0], 'Game Select scene is not loaded'
+            if emu.memory.unsigned.read_long(game_scene[0] + 0x118c):
+                press(emu, Keys.KEY_B, hold=8, after=240)
             events.clear()
             press(emu, Keys.KEY_RIGHT, hold=8, after=40)
             cursor = next((event for event in events
-                           if event['id'] in (0x3e, 0x55)
+                           if event['id'] == 0x35
                            and event['bank'] and event['started']), None)
-            assert cursor is not None, f'No playable game cursor cue: {events}'
-            assert not any(event['id'] == 0x35 and event['started']
-                           for event in events), 'Game Select played a duplicate cue'
-            print('game_select=original_cursor_played_without_duplicate')
+            assert cursor is not None, f'No touch-matched game cursor cue: {events}'
+            assert [event['id'] for event in events] == [0x35], (
+                f'Game Select played duplicate or unrelated cues: {events}'
+            )
+            print('game_select=touch_cursor_played_without_duplicate')
+            press(emu, Keys.KEY_LEFT, hold=8, after=40)
+            events.clear()
+            press(emu, Keys.KEY_LEFT, hold=8, after=40)
+            audible(0x29)
+            assert [event['id'] for event in events] == [0x29], (
+                f'Extras played duplicate or unrelated cues: {events}'
+            )
+            print('game_select_extras=distinct_cursor_played_without_duplicate')
+            press(emu, Keys.KEY_RIGHT, hold=8, after=40)
             events.clear()
             press(emu, Keys.KEY_A, hold=8, after=180)
             audible(0x24)
@@ -157,7 +178,7 @@ def main() -> None:
 
         if args.medal_menu:
             load(args.medal_menu)
-            press(emu, Keys.KEY_RIGHT, hold=8, after=120)
+            press(emu, Keys.KEY_DOWN, hold=8, after=120)
             audible(0x35)
             print('medal_corner_cursor=played')
 

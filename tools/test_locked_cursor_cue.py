@@ -13,6 +13,7 @@ GAME_SELECT_UPDATE = 0x0228ACAC
 CURSOR_INDEX = 0x0228F20C
 TILE_VTABLE = 0x0228D3E0
 GAME_INDICES = tuple(range(25)) + tuple(range(30, 55))
+NATIVE_CUES = {0x35}
 
 
 def word(emu: DeSmuME, address: int) -> int:
@@ -73,20 +74,47 @@ def main() -> None:
             return
 
         for target in locked:
-            for _ in range(55):
-                if word(emu, CURSOR_INDEX) == target:
+            emu.savestate.load_file(str(args.savestate.resolve()))
+            emu.volume_set(0)
+            run_frames(emu, 4)
+            if word(emu, scene[0] + 0x118C):
+                press(emu, Keys.KEY_B, hold=8, after=240)
+
+            # Start at the side items to ensure a cursor sound for tile zero.
+            for _ in range(11):
+                if 25 <= word(emu, CURSOR_INDEX) <= 28:
                     break
+                press(emu, Keys.KEY_LEFT, hold=4, after=24)
+            else:
+                raise AssertionError('The side items were not reachable')
+
+            column = target % 5 + (5 if target >= 30 else 0)
+            row = (target - 30) // 5 if target >= 30 else target // 5
+            for _ in range(column + 1):
                 sounds.clear()
                 pitches.clear()
                 measuring[0] = True
                 press(emu, Keys.KEY_RIGHT, hold=4, after=24)
                 measuring[0] = False
-            else:
-                raise AssertionError(f'Locked game {target} was not reachable')
+            for _ in range(5):
+                current = word(emu, CURSOR_INDEX)
+                current_row = ((current - 30) // 5 if current >= 30
+                               else current // 5)
+                if current_row == row:
+                    break
+                sounds.clear()
+                pitches.clear()
+                measuring[0] = True
+                press(emu, Keys.KEY_DOWN if current_row < row else Keys.KEY_UP,
+                      hold=4, after=24)
+                measuring[0] = False
+            assert word(emu, CURSOR_INDEX) == target, (
+                f'Locked game {target} was not reachable spatially'
+            )
 
             tile = word(emu, scene[0] + 0xBE8 + 4 * target)
             assert word(emu, tile + 0x90) and not word(emu, tile + 8)
-            assert 0x35 in sounds and 0xFFFFFFC0 in pitches, (
+            assert NATIVE_CUES.intersection(sounds) and 0xFFFFFFC0 in pitches, (
                 f'No distinct locked cursor cue at {target}: '
                 f'sounds={sounds}, pitches={pitches}'
             )

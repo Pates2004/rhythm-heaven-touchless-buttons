@@ -4,8 +4,9 @@ import argparse
 from pathlib import Path
 
 from desmume.emulator import DeSmuME
+from desmume.controls import Keys
 
-from test_button_flow import run_frames
+from test_button_flow import press, run_frames
 
 
 def word(emu: DeSmuME, address: int) -> int:
@@ -20,6 +21,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("rom", type=Path)
     parser.add_argument("savestate", type=Path)
+    parser.add_argument('--close-description', action='store_true')
     args = parser.parse_args()
 
     emu = DeSmuME()
@@ -39,6 +41,8 @@ def main() -> None:
         run_frames(emu, 2)
         if captured:
             scene = captured[0]
+        if args.close_description and word(emu, scene + 0x118C):
+            press(emu, Keys.KEY_B, hold=8, after=240)
         cursor = word(emu, 0x0228F208)
         print(f"scene=0x{scene:08x} cursor=0x{cursor:08x}")
         for index in range(55):

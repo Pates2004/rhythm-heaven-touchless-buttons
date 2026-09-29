@@ -23,6 +23,7 @@ def main() -> None:
     )
     parser.add_argument("rom", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument('--paused-state', type=Path)
     args = parser.parse_args()
     rom = args.rom.resolve()
     emu = DeSmuME()
@@ -159,6 +160,16 @@ def main() -> None:
             game = output.with_name(output.name + "_minigame")
             game_screen.save(game.with_suffix(".png"))
             emu.savestate.save_file(str(game.with_suffix(".dst")))
+        if args.paused_state:
+            press(emu, Keys.KEY_SELECT, hold=8, after=180)
+            press(emu, Keys.KEY_START, hold=8, after=30)
+            assert emu.memory.unsigned.read_long(0x02264B54 + 0x54) & 2, (
+                'The first minigame did not display its pause menu'
+            )
+            destination = args.paused_state.resolve()
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            emu.savestate.save_file(str(destination))
+            print(f'paused_state={destination}')
     finally:
         emu.volume_set(0)
         emu.destroy()

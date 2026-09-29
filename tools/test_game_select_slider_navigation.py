@@ -60,17 +60,16 @@ def main() -> None:
                 scenes[:] = [scene]
 
         emu.memory.register_exec(GAME_SELECT_UPDATE, capture_scene)
-        if args.natural:
-            def capture_sound(_address: int, _size: int) -> None:
-                if measuring[0]:
-                    sounds.append(emu.memory.register_arm9.r1 & 0xFFFFFFFF)
+        def capture_sound(_address: int, _size: int) -> None:
+            if measuring[0]:
+                sounds.append(emu.memory.register_arm9.r1 & 0xFFFFFFFF)
 
-            def capture_pitch(_address: int, _size: int) -> None:
-                if measuring[0]:
-                    pitches.append(emu.memory.register_arm9.r1 & 0xFFFFFFFF)
+        def capture_pitch(_address: int, _size: int) -> None:
+            if measuring[0]:
+                pitches.append(emu.memory.register_arm9.r1 & 0xFFFFFFFF)
 
-            emu.memory.register_exec(0x0200C320, capture_sound)
-            emu.memory.register_exec(0x0200C4D0, capture_pitch)
+        emu.memory.register_exec(0x0200C320, capture_sound)
+        emu.memory.register_exec(0x0200C4D0, capture_pitch)
         run_frames(emu, 4)
         if not scenes:
             raise RuntimeError("Game Select scene was not found")
@@ -103,9 +102,11 @@ def main() -> None:
 
         run_frames(emu, 2)
         start = word(emu, CURSOR_INDEX)
+        expected_path = sorted(available_tiles | SIDE_INDICES)
+        assert start == expected_path[0], (start, expected_path[0])
         visited: list[int] = [start]
         view_columns: set[int] = set()
-        for _ in range(len(available_tiles) + len(SIDE_INDICES)):
+        for _ in range(len(expected_path) - 1):
             sounds.clear()
             pitches.clear()
             measuring[0] = args.natural
@@ -135,7 +136,7 @@ def main() -> None:
                     playable = word(emu, pointer + 8) != 0
                     is_target = playable and mode != 0 and selected == target
                     raised = 0x40 in pitches
-                    assert 0x3e in sounds or 0x55 in sounds, (
+                    assert 0x35 in sounds, (
                         f'No audible cursor sound at tile {index}: {sounds}, {pitches}'
                     )
                     assert 0xFFFFFFC0 not in pitches, (
@@ -163,16 +164,32 @@ def main() -> None:
                 )
             visited.append(index)
 
-        cycle = visited[:-1]
-        if visited[-1] != start:
-            raise AssertionError(f"Navigation did not wrap to {start}: {visited[-1]}")
-        if len(cycle) != len(set(cycle)):
-            raise AssertionError(f"Navigation repeated an item early: {cycle}")
-        if set(cycle) != available_tiles | SIDE_INDICES:
-            raise AssertionError(
-                f"Unexpected navigation targets: {sorted(set(cycle))}"
+        if visited != expected_path:
+            raise AssertionError(f'Unexpected navigation targets: {visited}')
+        for key in (Keys.KEY_RIGHT, Keys.KEY_DOWN):
+            sounds.clear()
+            measuring[0] = True
+            press(emu, key, hold=4, after=24)
+            measuring[0] = False
+            assert word(emu, CURSOR_INDEX) == expected_path[-1]
+            assert not any(sound in (0x29, 0x35) for sound in sounds), (
+                f'Cursor sounded past the last game: {sounds}'
             )
-        if 29 in cycle:
+        for expected in reversed(expected_path[:-1]):
+            press(emu, Keys.KEY_LEFT, hold=4, after=24)
+            assert word(emu, CURSOR_INDEX) == expected, (
+                f'Backward traversal missed {expected}'
+            )
+        for key in (Keys.KEY_LEFT, Keys.KEY_UP):
+            sounds.clear()
+            measuring[0] = True
+            press(emu, key, hold=4, after=24)
+            measuring[0] = False
+            assert word(emu, CURSOR_INDEX) == start
+            assert not any(sound in (0x29, 0x35) for sound in sounds), (
+                f'Cursor sounded before the first game: {sounds}'
+            )
+        if 29 in visited:
             raise AssertionError("Slider placeholder index 29 received the cursor")
 
         columns = {
@@ -196,7 +213,7 @@ def main() -> None:
         print(
             "game_select_slider_navigation=ok "
             f"games={len(TILE_INDICES)} sides={len(SIDE_INDICES)} "
-            f"targets={cycle} columns={sorted(columns)} "
+            f"targets={visited} columns={sorted(columns)} "
             f"view_columns={sorted(view_columns)}"
         )
         if args.natural:

@@ -50,12 +50,12 @@ def main() -> None:
             )
 
         visited = []
-        for _ in range(56):
+        for _ in range(10):
             current = word(emu, CURSOR_INDEX)
             visited.append(current)
             if current == 25:
                 break
-            press(emu, Keys.KEY_RIGHT, hold=1, after=12)
+            press(emu, Keys.KEY_LEFT, hold=1, after=12)
         else:
             raise AssertionError(f'Cafe not reachable by D-pad: {visited}')
 
@@ -63,7 +63,7 @@ def main() -> None:
         for _ in range(5):
             press(emu, Keys.KEY_A, hold=8, after=180)
         for _ in range(2 if args.destination == 'reading' else 1):
-            press(emu, Keys.KEY_RIGHT, hold=8, after=90)
+            press(emu, Keys.KEY_DOWN, hold=8, after=90)
         press(emu, Keys.KEY_A, hold=8, after=240)
         overlays = identify_overlay(emu, rom)[:3]
         if not any(overlay_id == 48 for _, overlay_id in overlays):

@@ -59,11 +59,17 @@ def main() -> None:
             assert cursor() == expected, (key, cursor(), expected)
             assert (0, 0x29) in sounds[before:], 'Missing cursor sound'
 
+        def blocked(key: int, expected: int) -> None:
+            before = len(sounds)
+            press(emu, key, after=30)
+            assert cursor() == expected, (key, cursor(), expected)
+            assert (0, 0x29) not in sounds[before:], 'Sound at menu boundary'
+
         fresh()
         run_frames(emu, 31)
         before_image = emu.screenshot().convert('RGB').crop((0, 192, 256, 384))
         fresh()
-        move(Keys.KEY_RIGHT, 1)
+        move(Keys.KEY_DOWN, 1)
         focus_changed = ImageChops.difference(
             before_image, emu.screenshot().convert('RGB').crop((0, 192, 256, 384))
         ).getbbox() is not None
@@ -72,11 +78,16 @@ def main() -> None:
             output = args.output.resolve()
             output.parent.mkdir(parents=True, exist_ok=True)
             emu.screenshot().save(output.with_name(output.name + '_label_focus.png'))
-        move(Keys.KEY_DOWN, 2)
-        move(Keys.KEY_RIGHT, 3)
-        move(Keys.KEY_DOWN, 0)
-        move(Keys.KEY_UP, 3)
-        move(Keys.KEY_LEFT, 2)
+        move(Keys.KEY_RIGHT, 2)
+        move(Keys.KEY_DOWN, 3)
+        blocked(Keys.KEY_RIGHT, 3)
+        blocked(Keys.KEY_DOWN, 3)
+        move(Keys.KEY_UP, 2)
+        move(Keys.KEY_LEFT, 1)
+        move(Keys.KEY_UP, 0)
+        fresh()
+        blocked(Keys.KEY_UP, 0)
+        blocked(Keys.KEY_LEFT, 0)
         print(f'occupied_options_navigation=ok visual_focus_change={focus_changed}')
 
         fresh()
@@ -87,7 +98,7 @@ def main() -> None:
         print('occupied_save_start=ok')
 
         fresh()
-        move(Keys.KEY_RIGHT, 1)
+        move(Keys.KEY_DOWN, 1)
         before_sounds = len(sounds)
         press(emu, Keys.KEY_A, after=180)
         assert state() == 4, f'Change Label did not open: {state()}'
@@ -99,7 +110,7 @@ def main() -> None:
         print('occupied_save_change_label=ok')
 
         fresh()
-        move(Keys.KEY_RIGHT, 1)
+        move(Keys.KEY_DOWN, 1)
         move(Keys.KEY_RIGHT, 2)
         press(emu, Keys.KEY_A, after=180)
         assert state() == 5, f'Erase confirmation did not open: {state()}'
@@ -107,7 +118,7 @@ def main() -> None:
         run_frames(emu, 31)
         no_focus = emu.screenshot().convert('RGB').crop((0, 192, 256, 384))
         fresh()
-        move(Keys.KEY_RIGHT, 1)
+        move(Keys.KEY_DOWN, 1)
         move(Keys.KEY_RIGHT, 2)
         press(emu, Keys.KEY_A, after=180)
         move(Keys.KEY_LEFT, 0)
@@ -118,7 +129,7 @@ def main() -> None:
         if args.output:
             yes_focus.save(output.with_name(output.name + '_erase_yes_focus.png'))
         fresh()
-        move(Keys.KEY_RIGHT, 1)
+        move(Keys.KEY_DOWN, 1)
         move(Keys.KEY_RIGHT, 2)
         press(emu, Keys.KEY_A, after=180)
         press(emu, Keys.KEY_B, after=180)
@@ -126,7 +137,9 @@ def main() -> None:
         print('occupied_save_erase_cancel=ok')
 
         fresh()
-        move(Keys.KEY_UP, 3)
+        move(Keys.KEY_DOWN, 1)
+        move(Keys.KEY_RIGHT, 2)
+        move(Keys.KEY_DOWN, 3)
         press(emu, Keys.KEY_A, after=240)
         assert state() == 0, f'Back did not return to save slots: {state()}'
         fresh()
@@ -135,7 +148,7 @@ def main() -> None:
         print('occupied_save_back=ok')
 
         fresh()
-        move(Keys.KEY_RIGHT, 1)
+        move(Keys.KEY_DOWN, 1)
         move(Keys.KEY_RIGHT, 2)
         press(emu, Keys.KEY_A, after=180)
         move(Keys.KEY_LEFT, 0)
@@ -145,7 +158,7 @@ def main() -> None:
         print('occupied_save_erase_no=ok')
 
         fresh()
-        move(Keys.KEY_RIGHT, 1)
+        move(Keys.KEY_DOWN, 1)
         move(Keys.KEY_RIGHT, 2)
         press(emu, Keys.KEY_A, after=180)
         move(Keys.KEY_LEFT, 0)

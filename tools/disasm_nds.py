@@ -31,16 +31,33 @@ def overlay_data(rom: bytes, overlay_id: int) -> tuple[int, bytes]:
     raise ValueError(f"Overlay {overlay_id} was not found")
 
 
+def added_arm9_autoload(rom: bytes) -> tuple[int, bytes]:
+    arm9_offset, arm9_address = struct.unpack_from('<IxxxxI', rom, 0x20)
+    table_field = arm9_offset + 0x02000B9C - arm9_address
+    table_start = struct.unpack_from('<I', rom, table_field)[0]
+    entry_offset = arm9_offset + table_start - arm9_address + 0x18
+    load_address, length, _ = struct.unpack_from('<III', rom, entry_offset)
+    code_start = arm9_offset + table_start - arm9_address - length
+    if not 0 < length < 0x100000 or not 0 <= code_start < len(rom) - length:
+        raise ValueError('Invalid added ARM9 autoload entry')
+    return load_address, rom[code_start:code_start + length]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("rom", type=Path)
     parser.add_argument("--overlay", type=int)
     parser.add_argument("--start", type=parse_int, required=True)
     parser.add_argument("--end", type=parse_int, required=True)
+    parser.add_argument('--added-autoload', action='store_true')
     args = parser.parse_args()
 
     rom = args.rom.read_bytes()
-    if args.overlay is None:
+    if args.added_autoload:
+        if args.overlay is not None:
+            parser.error('--added-autoload and --overlay are mutually exclusive')
+        base, data = added_arm9_autoload(rom)
+    elif args.overlay is None:
         base = struct.unpack_from("<I", rom, 0x28)[0]
         rom_offset, size = struct.unpack_from("<II", rom, 0x20)
         data = rom[rom_offset : rom_offset + size]

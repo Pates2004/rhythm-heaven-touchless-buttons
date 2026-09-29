@@ -7,6 +7,7 @@ from pathlib import Path
 from desmume.controls import Keys
 from desmume.emulator import DeSmuME
 
+from disasm_nds import added_arm9_autoload
 from test_button_flow import changed_pixels, identify_overlay, press, run_frames
 
 
@@ -43,6 +44,8 @@ def main() -> None:
         parser.error('Every requested index must be a game tile, not a side item or slider')
 
     rom = args.rom.resolve()
+    autoload_base, autoload = added_arm9_autoload(rom.read_bytes())
+    audio_flag = autoload_base + len(autoload) - 4
     emu = DeSmuME()
     scene = [0]
     sounds: list[tuple[int, int]] = []
@@ -94,12 +97,17 @@ def main() -> None:
                 f'Game {target} is not naturally available in this save'
             )
 
-            for _ in range(55):
-                if word(emu, CURSOR_INDEX) == target:
-                    break
+            assert word(emu, CURSOR_INDEX) == 0, 'Unexpected Game Select entry'
+            stage = target >= 30
+            column = target % 5 + (5 if stage else 0)
+            row = (target - 30) // 5 if stage else target // 5
+            for _ in range(column):
                 press(emu, Keys.KEY_RIGHT, hold=2, after=16)
-            else:
-                raise AssertionError(f'Game {target} was not reachable with the D-pad')
+            for _ in range(row):
+                press(emu, Keys.KEY_DOWN, hold=2, after=16)
+            assert word(emu, CURSOR_INDEX) == target, (
+                f'Game {target} was not reachable with the spatial D-pad'
+            )
 
             tile = word(emu, 0x0228F208)
             assert word(emu, tile) == TILE_VTABLE and word(emu, tile + 8), (
@@ -136,6 +144,9 @@ def main() -> None:
                     f'overlays={overlays}'
                 )
             assert emu.is_running(), f'Emulator stopped starting game {target}'
+            assert word(emu, audio_flag) == 0, (
+                f'Game Select navigation audio leaked into game {target}'
+            )
             if args.state_prefix:
                 prefix = args.state_prefix.resolve()
                 destination = prefix.with_name(
@@ -156,12 +167,12 @@ def main() -> None:
                         assert events[name][(1, 128, 96, 1)] > 0, (
                             f'{name} did not produce a tap in game {target}'
                         )
-                    else:
-                        assert any(
-                            result == 1 and x >= 159 and y == 97 and pressed == 1
-                            for result, x, y, pressed in events[name]
-                        ), f'{name} did not produce a flick in game {target}'
+                    # X and Y follow Touchless game-specific handling; their
+                    # effect is compared with the base ROM by the parity test.
                     assert emu.is_running(), f'Game {target} stopped after {name}'
+                    assert word(emu, audio_flag) == 0, (
+                        f'Navigation audio leaked after {name} in game {target}'
+                    )
             if args.check_pause:
                 press(emu, Keys.KEY_SELECT, hold=8, after=180)
                 press(emu, Keys.KEY_START, hold=8, after=30)
@@ -194,7 +205,7 @@ def main() -> None:
                 )
                 output.parent.mkdir(parents=True, exist_ok=True)
                 screen.save(output)
-            action_status = 'ok' if args.exercise_actions else 'not_checked'
+            action_status = 'sampled' if args.exercise_actions else 'not_checked'
             print(
                 f'game_entry={target} overlays={sorted(overlays)} '
                 f'load_frames={elapsed} controls=ok '

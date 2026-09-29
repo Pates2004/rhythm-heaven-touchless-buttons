@@ -44,6 +44,14 @@ See [KEYS_README.md](KEYS_README.md) for the complete control table and emulator
 mapping. In short: D-pad navigates menus, A confirms, B backs out, A/B/X/Y perform
 Touchless actions, Select skips available tutorials/dialogs, and L+R toggles the
 touchscreen lock.
+Game Select uses Up/Down within a five-game column and Left/Right between
+visible columns, automatically scrolling past the touchscreen slider. A visible
+locked game remains reachable and has its own audible cue; an active Perfect
+raises only its target game's cursor cue by one semitone. Menu navigation is
+bounded and follows each screen's layout rather than wrapping.
+Game tiles use the original touch-on-game sound when navigated with the D-pad;
+extras have a separate cursor sound. In the supplied DeSmuME configuration,
+keyboard X is DS A (confirm) and keyboard A is DS Y.
 
 ## Verification
 
@@ -60,14 +68,17 @@ is no longer used during gameplay. `tools/test_touchless_gameplay_parity.py`
 compares the new ROM and the original Touchless input instructions from the
 same game states. Button-only cold boot, new-save onboarding, the title slide,
 completed-save menus, Game Select, results, Skip and L+R have separate tests.
-The title A+B shortcut plays the original slide success cue once, save
+The title A+B shortcut plays the original slide success cue once, without the
+contact sounds made by holding the image during a physical slide; save
 confirmation and cancellation have UI cues, Game Select plays a confirmation
 cue when A opens a playable game's description, and L+R uses the same UI cue
 at different pitches. Save-menu and Game Select UI cues were verified through
 the sound bank and sequence-start path, not merely by logging API calls.
-These checks do not prove successful rhythm judgments in every game or
-hardware compatibility. No complete button-only clear of all games has been
-verified. The lock has audio feedback but no on-screen status message.
+On the installed ROM, 50 freshly captured game states yielded 550 matching
+button-input traces against Touchless. These checks do not prove successful
+rhythm judgments in every game or hardware compatibility. No complete
+button-only clear of all games has been verified. The lock has audio feedback
+but no on-screen status message.
 
 ## Earlier action audit
 

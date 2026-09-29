@@ -64,8 +64,14 @@ def main() -> None:
             if mem.read_long(scene[0] + 0x118C):
                 press(emu, Keys.KEY_B, hold=8, after=240)
                 assert mem.read_long(scene[0] + 0x118C) == 0
-            for _ in range(index):
-                press(emu, Keys.KEY_RIGHT, hold=4, after=24)
+            for _ in range(10):
+                if mem.read_long(0x0228F20C) == 25:
+                    break
+                press(emu, Keys.KEY_LEFT, hold=4, after=24)
+            else:
+                raise AssertionError('Side menu was not reachable from the game grid')
+            for _ in range(index - 25):
+                press(emu, Keys.KEY_DOWN, hold=4, after=24)
             selected = mem.read_long(0x0228F20C)
             assert selected == index, f'Expected side item {index}, got {selected}'
             side = mem.read_long(scene[0] + 0xF08 + (index - 25) * 4)

@@ -27,6 +27,7 @@ def main() -> None:
     emu = DeSmuME()
     scenes = []
     renders = []
+    sounds = []
     try:
         emu.open(str(rom))
         emu.volume_set(0)
@@ -38,6 +39,10 @@ def main() -> None:
         emu.memory.register_exec(
             RENDER_ADDRESS,
             lambda _address, _size: renders.append(emu.memory.register_arm9.r2 & 0xFFFFFFFF),
+        )
+        emu.memory.register_exec(
+            0x0200C320,
+            lambda _address, _size: sounds.append(emu.memory.register_arm9.r1 & 0xFFFFFFFF),
         )
         run_frames(emu, 4)
         if not scenes:
@@ -64,18 +69,27 @@ def main() -> None:
         if offsets[:4] != [0] * 4 or offsets[4] != 1:
             raise AssertionError(f'Viewport moved at the wrong row: {offsets[:7]}')
         if max(offsets) != count - 5 or offsets[-2:] != [count - 5] * 2:
-            raise AssertionError(f'Viewport did not scroll and wrap: {offsets}')
+            raise AssertionError(f'Viewport did not stop at the last row: {offsets}')
+        before_sounds = len(sounds)
         press(emu, Keys.KEY_DOWN, hold=1, after=10)
-        if word(emu, scene + 0xBC0) != 0:
-            raise AssertionError('Cursor did not wrap to the first row')
+        if word(emu, scene + 0xBC0) != count - 5 or 0x35 in sounds[before_sounds:]:
+            raise AssertionError('Reading cursor moved or sounded past the last row')
         if len(renders) < count - 5:
             raise AssertionError(f'Viewport was not redrawn: {len(renders)} renders')
+
+        # The 32nd Down reaches Back after the 32 reading entries.
+        for _ in range(count):
+            press(emu, Keys.KEY_UP, hold=1, after=10)
+        assert word(emu, scene + 0xBC0) == 0
+        before_sounds = len(sounds)
+        press(emu, Keys.KEY_UP, hold=1, after=10)
+        assert word(emu, scene + 0xBC0) == 0 and 0x35 not in sounds[before_sounds:]
 
         press(emu, Keys.KEY_A, hold=8, after=180)
         if not any(overlay_id == 49 for _, overlay_id in identify_overlay(emu, rom)[:3]):
             raise AssertionError('The first entry could not open after scrolling')
 
-        print(f'reading_list_scroll=ok rows={count} renders={len(renders)} max_offset={max(offsets)}')
+        print(f'reading_list_scroll=ok bounded_rows={count} renders={len(renders)} max_offset={max(offsets)}')
     finally:
         emu.volume_set(0)
         emu.destroy()

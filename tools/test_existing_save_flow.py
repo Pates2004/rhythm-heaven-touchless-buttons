@@ -90,6 +90,7 @@ def main() -> None:
                 f'save_screen=ok scene=0x{save_scene[0]:08x} '
                 f'state={mem.read_long(save_scene[0] + 0xBB4) if save_scene[0] else -1}'
             )
+            emu.savestate.save_file(str(output.with_suffix('.dst')))
             emu.screenshot().save(output.with_suffix('.png'))
             return
         emu.screenshot().save(output.with_name(output.name + "_title_ab.png"))
@@ -97,7 +98,11 @@ def main() -> None:
         for step in range(1, args.steps + 1):
             if step == 1:
                 for _ in range(args.slot_index):
-                    press(emu, Keys.KEY_RIGHT, hold=8, after=30)
+                    press(emu, Keys.KEY_DOWN, hold=8, after=30)
+                selected = emu.memory.unsigned.read_long(save_scene[0] + 0xC60)
+                assert selected == args.slot_index, (
+                    f'Save slot {args.slot_index} was not selected: {selected}'
+                )
             overlays = identify_overlay(emu, rom)[:5]
             print(
                 f"step={step:02d} overlays={overlays} "

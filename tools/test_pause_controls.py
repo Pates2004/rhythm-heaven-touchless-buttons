@@ -17,7 +17,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("rom", type=Path)
     parser.add_argument("savestate", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("pause_controls"))
+    parser.add_argument('--output', type=Path, default=Path('Workspace/pause_controls'))
     parser.add_argument("--no-refresh", action="store_true")
     parser.add_argument(
         "--check-touch-lock", action="store_true",
@@ -91,9 +91,24 @@ def main() -> None:
         assert changed_pixels(paused, still_paused) > 0, (
             'D-pad did not visibly focus the Quit button'
         )
+        for key in (Keys.KEY_RIGHT, Keys.KEY_UP, Keys.KEY_DOWN):
+            before_sounds = len(sounds)
+            press(emu, key, hold=8, after=20)
+            assert (0, 0x35) not in sounds[before_sounds:], (
+                f'Pause cursor sounded past its boundary on {key}'
+            )
         press(emu, Keys.KEY_LEFT, hold=8, after=20)
         assert changed_pixels(paused, emu.screenshot()) == 0, (
             'Moving back did not restore the Continue focus'
+        )
+        before_sounds = len(sounds)
+        press(emu, Keys.KEY_LEFT, hold=8, after=20)
+        assert (0, 0x35) not in sounds[before_sounds:], (
+            'Pause cursor sounded before Continue'
+        )
+        press(emu, Keys.KEY_A, Keys.KEY_B, hold=8, after=30)
+        assert emu.memory.unsigned.read_long(0x02264B54 + 0x54) & 2, (
+            'A+B activated the pause menu'
         )
         press(emu, Keys.KEY_RIGHT, hold=8, after=20)
         press(emu, Keys.KEY_A, hold=8, after=360)
@@ -110,9 +125,13 @@ def main() -> None:
                     game_select_scene[0] + 0x118C
                 ), 'B did not close the returned game description'
             previous = emu.memory.unsigned.read_long(0x0228F20C)
-            press(emu, Keys.KEY_RIGHT, hold=8, after=24)
+            press(emu, Keys.KEY_LEFT, hold=8, after=24)
             assert emu.memory.unsigned.read_long(0x0228F20C) != previous, (
                 'D-pad did not recover after Quit'
+            )
+            press(emu, Keys.KEY_RIGHT, hold=8, after=24)
+            assert emu.memory.unsigned.read_long(0x0228F20C) == previous, (
+                'D-pad did not return from the extras column'
             )
             press(emu, Keys.KEY_A, hold=8, after=180)
             assert emu.memory.unsigned.read_long(game_select_scene[0] + 0x118C), (

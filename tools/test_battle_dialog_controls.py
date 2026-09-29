@@ -58,7 +58,7 @@ def main() -> None:
                 for _ in range(55):
                     if emu.memory.unsigned.read_long(0x0228F20C) == 25:
                         break
-                    press(emu, Keys.KEY_RIGHT, hold=4, after=24)
+                    press(emu, Keys.KEY_LEFT, hold=4, after=24)
                 else:
                     raise AssertionError('Cafe was not reachable with the D-pad')
                 press(emu, Keys.KEY_A, hold=8, after=360)

@@ -59,9 +59,12 @@ def main() -> None:
         press(emu, Keys.KEY_A, hold=8, after=100)
         if word(emu, scene + 0xBE4) != 2:
             raise AssertionError('A did not turn to the next page')
-        press(emu, Keys.KEY_UP, hold=8, after=100)
+        press(emu, Keys.KEY_LEFT, hold=8, after=100)
         if word(emu, scene + 0xBE4) != 1:
-            raise AssertionError('Up did not turn to the previous page')
+            raise AssertionError('Left did not turn to the previous page')
+        press(emu, Keys.KEY_UP, hold=8, after=40)
+        if word(emu, scene + 0xBE4) != 1:
+            raise AssertionError('Up changed a horizontally paged detail')
         press(emu, Keys.KEY_B, hold=8, after=180)
         if not has_overlay(emu, rom, 48):
             raise AssertionError('B did not return to the reading list')

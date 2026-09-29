@@ -32,7 +32,7 @@ def read_state(emu: DeSmuME) -> tuple[int, int, int, int, int, int, int]:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("rom", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("title_test"))
+    parser.add_argument('--output', type=Path, default=Path('Workspace/title_test'))
     parser.add_argument(
         "--input",
         choices=("ab", "touch", "slide", "start", "scan", "flag", "none"),

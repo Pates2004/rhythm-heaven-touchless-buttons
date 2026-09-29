@@ -1389,7 +1389,11 @@ def apply_game_select_patch(rom: bytearray) -> None:
         bne reset_cursor
         ldr r2, [r9, #8]
         cmp r2, #0
+        bne tile_cursor_visible
+        ldr r2, [r9, #0x90]
+        cmp r2, #0
         beq reset_cursor
+    tile_cursor_visible:
         ldr r2, [r9, #0x94]
         cmp r2, #2
         beq selected_mode
@@ -1439,65 +1443,148 @@ def apply_game_select_patch(rom: bytearray) -> None:
     have_cursor:
         ldr r0, key_state
         ldrh r0, [r0, #2]
+        and r1, r0, #3
+        cmp r1, #3
+        beq done
         ands r1, r0, #0xf0
         beq check_accept
-        mov r7, #5
-        tst r0, #0x10
-        movne r7, #1
-        bne navigation_start
-        tst r0, #0x20
-        mvnne r7, #0
-        bne navigation_start
-        tst r0, #0x40
-        mvnne r7, #4
-
-    navigation_start:
         ldr r5, cursor_state
         ldr r8, [r5, #4]
-        str r7, [r5, #8]
-        mov r6, #0x37
+        tst r0, #0x10
+        bne move_right
+        tst r0, #0x20
+        bne move_left
+        tst r0, #0x40
+        bne move_up
+        tst r0, #0x80
+        bne move_down
+        b done
 
-    navigation_loop:
-        ldr r7, [r5, #8]
-        add r8, r8, r7
-        cmp r8, #0x37
-        subge r8, r8, #0x37
-        cmp r8, #0
-        addlt r8, r8, #0x37
+    move_right:
+        mov r5, #1
+        b move_horizontal
+
+    move_left:
+        mvn r5, #0
+        b move_horizontal
+
+    move_horizontal:
         cmp r8, #0x19
-        blt navigation_tile
+        blt horizontal_tile
         cmp r8, #0x1d
-        bge navigation_tile
+        bge horizontal_tile
+        sub r2, r8, #0x19
+        mvn r6, #0
+        b horizontal_next
+
+    horizontal_tile:
+        ldr r2, [r9, #0xa0]
+        cmp r2, #5
+        subgt r2, r2, #1
+        ldr r6, [r9, #0x9c]
+        cmp r8, #0x1e
+        addge r6, r6, #5
+
+    horizontal_next:
+        add r6, r6, r5
+        cmn r6, #1
+        blt done
+        beq horizontal_side
+        cmp r6, #10
+        bge done
+        mov r1, #0
+        mov r3, r2
+
+    horizontal_row:
+        add r8, r3, r3, lsl #2
+        add r8, r8, r6
+        cmp r6, #5
+        addge r8, r8, #25
+        bl visible_tile
+        cmp r0, #0
+        bne set_cursor
+        cmp r3, r2
+        bne horizontal_advance
+        cmp r1, #0
+        bne horizontal_advance
+        mov r1, #1
+        mov r3, #0
+        b horizontal_row
+
+    horizontal_advance:
+        add r3, r3, #1
+        cmp r3, #5
+        blt horizontal_row
+        b horizontal_next
+
+    horizontal_side:
+        cmp r5, #0
+        bge done
+        cmp r2, #3
+        movgt r2, #3
+        add r8, r2, #0x19
+        b navigation_side
+
+    move_up:
+        cmp r8, #0x19
+        blt up_tile
+        cmp r8, #0x1d
+        bge up_tile
+        cmp r8, #0x19
+        beq done
+        sub r8, r8, #1
+        b navigation_side
+
+    up_tile:
+        cmp r8, #0x1e
+        movlt r6, #0
+        movge r6, #0x1e
+    up_next:
+        sub r8, r8, #5
+        cmp r8, r6
+        blt done
+        bl visible_tile
+        cmp r0, #0
+        beq up_next
+        b set_cursor
+
+    move_down:
+        cmp r8, #0x19
+        blt down_tile
+        cmp r8, #0x1d
+        bge down_tile
+        cmp r8, #0x1c
+        beq done
+        add r8, r8, #1
+        b navigation_side
+
+    down_tile:
+        cmp r8, #0x1e
+        movlt r6, #0x19
+        movge r6, #0x37
+    down_next:
+        add r8, r8, #5
+        cmp r8, r6
+        bge done
+        bl visible_tile
+        cmp r0, #0
+        beq down_next
+        b set_cursor
+
+    navigation_side:
         add r0, r4, #0xf00
         sub r1, r8, #0x17
         ldr r7, [r0, r1, lsl #2]
         cmp r7, #0
-        beq navigation_next
+        beq done
         b set_cursor
-
-    navigation_tile:
-        add r0, r4, #0xb00
-        add r0, r0, #0xe8
-        ldr r7, [r0, r8, lsl #2]
-        cmp r7, #0
-        beq navigation_next
-        ldr r2, [r7]
-        ldr r1, tile_vtable
-        cmp r2, r1
-        bne navigation_next
-        ldr r2, [r7, #8]
-        cmp r2, #0
-        beq navigation_next
-        b set_cursor
-
-    navigation_next:
-        subs r6, r6, #1
-        bne navigation_loop
-        b done
 
     set_cursor:
         cmp r7, r9
         beq done
+        ldr r0, cursor_sound_flag
+        mov r1, #1
+        str r1, [r0]
         ldr r5, cursor_state
         ldr r6, [r5, #4]
         cmp r6, #0x19
@@ -1533,7 +1620,6 @@ def apply_game_select_patch(rom: bytearray) -> None:
         bl 0x0228b00c
         mov r0, r7
         bl 0x02287f78
-        bl play_plain_cursor_sound
         b done
 
     set_tile_cursor:
@@ -1571,6 +1657,7 @@ def apply_game_select_patch(rom: bytearray) -> None:
         bl 0x0228b00c
 
         mov r0, r7
+        mov r1, r4
         bl play_cursor_sound
         b done
 
@@ -1615,6 +1702,9 @@ def apply_game_select_patch(rom: bytearray) -> None:
     selected_description:
         ldr r0, key_state
         ldrh r0, [r0, #2]
+        and r1, r0, #3
+        cmp r1, #3
+        beq done
         tst r0, #3
         beq done
         mov r8, r0
@@ -1666,6 +1756,9 @@ def apply_game_select_patch(rom: bytearray) -> None:
     selected_mode:
         ldr r0, key_state
         ldrh r0, [r0, #2]
+        and r1, r0, #3
+        cmp r1, #3
+        beq done
         tst r0, #1
         bne confirm_selected
         tst r0, #2
@@ -1680,6 +1773,9 @@ def apply_game_select_patch(rom: bytearray) -> None:
         b return_from_update
 
     done:
+        ldr r0, cursor_sound_flag
+        mov r1, #0
+        str r1, [r0]
         pop {r6, r7, r8, r9}
         mov r0, r4
         b 0x0228acb0
@@ -1688,6 +1784,26 @@ def apply_game_select_patch(rom: bytearray) -> None:
         pop {r6, r7, r8, r9}
         pop {r3, r4, r5, pc}
 
+    visible_tile:
+        add r0, r4, #0xb00
+        add r0, r0, #0xe8
+        ldr r7, [r0, r8, lsl #2]
+        cmp r7, #0
+        beq tile_unavailable
+        ldr r0, [r7]
+        ldr r12, tile_vtable
+        cmp r0, r12
+        bne tile_unavailable
+        ldr r0, [r7, #8]
+        cmp r0, #0
+        bxne lr
+        ldr r0, [r7, #0x90]
+        bx lr
+
+    tile_unavailable:
+        mov r0, #0
+        bx lr
+
     is_playable:
         ldr r0, [r0, #8]
         bx lr
@@ -1695,11 +1811,18 @@ def apply_game_select_patch(rom: bytearray) -> None:
     play_cursor_sound:
         push {r4, r5, r6, lr}
         mov r4, r0
-        ldr r0, game_state
-        ldr r0, [r0]
-        ldr r5, [r0, #0x434]
+        ldr r0, [r1, #8]
+        cmp r0, #0
+        beq cursor_sound_done
+        ldr r5, [r0, #0x5c]
         cmp r5, #0
         beq cursor_sound_done
+        ldr r0, audio_address_low
+        cmp r5, r0
+        blo cursor_sound_done
+        ldr r0, audio_address_high
+        cmp r5, r0
+        bhs cursor_sound_done
         ldr r0, [r4, #8]
         cmp r0, #0
         bne check_perfect
@@ -1723,23 +1846,22 @@ def apply_game_select_patch(rom: bytearray) -> None:
     cursor_sound_done:
         pop {r4, r5, r6, pc}
 
-    play_plain_cursor_sound:
-        push {r3, lr}
-        mov r0, #0
-        mov r1, #0x35
-        bl 0x0200c320
-        pop {r3, pc}
-
     key_state:
         .word 0x02053610
     action_mask:
         .word 0x0203812c
     cursor_state:
         .word 0x0228f208
+    cursor_sound_flag:
+        .word 0x0228f218
     tile_vtable:
         .word 0x0228d3e0
     game_state:
         .word 0x0228f204
+    audio_address_low:
+        .word 0x02000000
+    audio_address_high:
+        .word 0x02400000
         """,
     )
 
@@ -1754,6 +1876,7 @@ def apply_game_select_patch(rom: bytearray) -> None:
 
 def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     extension_address = ARM9_EXTENSION_RAM
+    cursor_flag_placeholder = (0x0228F218).to_bytes(4, 'little')
     shared_state = bytes(8)
     touch_event_dispatch_address = extension_address + len(shared_state)
     if touch_event_dispatch_address != 0x02296F88:
@@ -1859,25 +1982,24 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     have_cursor:
         ldr r0, key_state
         ldrh r1, [r0, #2]
+        and r2, r1, #3
+        cmp r2, #3
+        beq input_done
         tst r1, #2
         bne activate_back
         tst r1, #1
         bne activate_current
-        ands r2, r1, #0xf0
+        ands r2, r1, #0xc0
         beq input_done
 
         mov r2, #1
-        tst r1, #0x20
-        mvnne r2, #0
         tst r1, #0x40
         mvnne r2, #0
         add r3, r5, r2
         cmp r3, #5
-        subge r3, r3, #5
+        bge input_done
         cmp r3, #0
-        addlt r3, r3, #5
-        cmp r3, r5
-        beq input_done
+        blt input_done
 
         add r0, r4, #0xb00
         add r0, r0, #0xe8
@@ -1953,6 +2075,9 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     scene_ready:
         ldr r0, key_state
         ldrh r1, [r0, #2]
+        and r2, r1, #3
+        cmp r2, #3
+        beq input_done
         add r0, r4, #0xc00
         ldr r5, [r0, #8]
         cmp r5, #0
@@ -1986,21 +2111,17 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         bne activate_back
         tst r1, #1
         bne activate_current
-        ands r2, r1, #0xf0
+        ands r2, r1, #0xc0
         beq input_done
 
         mov r2, #1
-        tst r1, #0x20
-        mvnne r2, #0
         tst r1, #0x40
         mvnne r2, #0
         add r3, r5, r2
         cmp r3, #5
-        subge r3, r3, #5
+        bge input_done
         cmp r3, #0
-        addlt r3, r3, #5
-        cmp r3, r5
-        beq input_done
+        blt input_done
 
         add r0, r4, #0xb00
         add r0, r0, #0xec
@@ -2102,11 +2223,20 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     have_cursor:
         ldr r0, key_state
         ldrh r1, [r0, #2]
+        and r2, r1, #3
+        cmp r2, #3
+        beq input_done
         tst r1, #2
         bne activate_back
         tst r1, #1
         bne activate_current
-        ands r2, r1, #0xf0
+        ands r2, r1, #0xc0
+        beq input_done
+
+        mov r2, #1
+        tst r1, #0x40
+        movne r2, #0
+        cmp r2, r5
         beq input_done
 
         add r0, r4, #0xb00
@@ -2211,23 +2341,24 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     have_cursor:
         ldr r0, key_state
         ldrh r1, [r0, #2]
+        and r2, r1, #3
+        cmp r2, #3
+        beq input_done
         tst r1, #2
         bne activate_back
         tst r1, #1
         bne activate_current
-        ands r2, r1, #0xf0
+        ands r2, r1, #0xc0
         beq input_done
 
         mov r2, #1
-        tst r1, #0x20
-        mvnne r2, #0
         tst r1, #0x40
         mvnne r2, #0
         add r5, r5, r2
         cmp r5, r7
-        subge r5, r5, r7
+        bge input_done
         cmp r5, #0
-        addlt r5, r5, r7
+        blt input_done
         mov r8, r7
 
     find_available:
@@ -2240,15 +2371,13 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         ldr r0, key_state
         ldrh r0, [r0, #2]
         mov r2, #1
-        tst r0, #0x20
-        mvnne r2, #0
         tst r0, #0x40
         mvnne r2, #0
         add r5, r5, r2
         cmp r5, r7
-        subge r5, r5, r7
+        bge input_done
         cmp r5, #0
-        addlt r5, r5, r7
+        blt input_done
         subs r8, r8, #1
         bne find_available
         b input_done
@@ -2364,24 +2493,27 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         b input_done
 
     have_input:
+        and r0, r1, #3
+        cmp r0, #3
+        beq input_done
         tst r1, #2
         bne activate_back
         tst r1, #1
         bne activate_current
-        ands r0, r1, #0xf0
+        ands r0, r1, #0xc0
         beq input_done
 
         mov r2, #1
-        tst r1, #0x60
+        tst r1, #0x40
         mvnne r2, #0
         mov r3, r8
 
     find_next:
         add r5, r5, r2
         cmp r5, r8
-        subge r5, r5, r8
+        bge input_done
         cmp r5, #0
-        addlt r5, r5, r8
+        blt input_done
         cmp r5, r7
         bge set_cursor
         ldr r0, [r4, #0xbbc]
@@ -2557,13 +2689,16 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
 
         ldr r0, key_state
         ldrh r1, [r0, #2]
+        and r2, r1, #3
+        cmp r2, #3
+        beq input_done
         tst r1, #2
         bne back
         tst r1, #1
         bne next_page
-        tst r1, #0x90
+        tst r1, #0x10
         bne next_page
-        tst r1, #0x60
+        tst r1, #0x20
         beq input_done
         ldr r1, [r4, #0xc20]
         b activate
@@ -2684,6 +2819,9 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         strh r1, [r6]
         cmp r1, #0
         beq done
+        and r3, r1, #3
+        cmp r3, #3
+        beq done
 
         cmp r0, #0
         beq slots
@@ -2700,14 +2838,16 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     slots:
         tst r1, #1
         bne slot_activate
-        ands r2, r1, #0xf0
+        ands r2, r1, #0xc0
         beq done
         ldr r2, [r4, #0xc60]
-        tst r1, #0x60
+        tst r1, #0x40
         addeq r2, r2, #1
-        addne r2, r2, #2
+        subne r2, r2, #1
+        cmp r2, #0
+        blt done
         cmp r2, #3
-        subge r2, r2, #3
+        bge done
         str r2, [r4, #0xc60]
         b cursor_sound
 
@@ -2725,12 +2865,45 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         ands r3, r1, #0xf0
         beq done
         ldr r2, [r4, #0xc84]
-        tst r1, #0x60
-        addeq r2, r2, #1
-        addne r2, r2, #3
-        cmp r2, #4
-        subge r2, r2, #4
-        str r2, [r4, #0xc84]
+        mov r3, r2
+        tst r1, #0x10
+        bne options_right
+        tst r1, #0x20
+        bne options_left
+        tst r1, #0x40
+        bne options_up
+        tst r1, #0x80
+        beq done
+        cmp r2, #0
+        moveq r3, #1
+        cmp r2, #2
+        moveq r3, #3
+        b options_move
+
+    options_right:
+        cmp r2, #0
+        moveq r3, #2
+        cmp r2, #1
+        moveq r3, #2
+        b options_move
+
+    options_left:
+        cmp r2, #2
+        moveq r3, #1
+        b options_move
+
+    options_up:
+        cmp r2, #1
+        moveq r3, #0
+        cmp r2, #2
+        moveq r3, #0
+        cmp r2, #3
+        moveq r3, #2
+
+    options_move:
+        cmp r2, r3
+        beq done
+        str r3, [r4, #0xc84]
         b cursor_sound
 
     options_back:
@@ -2751,11 +2924,40 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         ands r2, r1, #0xf0
         beq done
         ldr r2, [r4, #0xc84]
-        tst r1, #0x60
-        addeq r2, r2, #1
-        addne r2, r2, #14
-        cmp r2, #15
-        subge r2, r2, #15
+        tst r1, #0x40
+        bne grid_up
+        tst r1, #0x80
+        bne grid_down
+        mov r3, r2
+    grid_column:
+        cmp r3, #3
+        subge r3, r3, #3
+        bge grid_column
+        tst r1, #0x20
+        bne grid_left
+        cmp r3, #2
+        beq done
+        add r2, r2, #1
+        b grid_move
+
+    grid_left:
+        cmp r3, #0
+        beq done
+        sub r2, r2, #1
+        b grid_move
+
+    grid_up:
+        cmp r2, #3
+        blt done
+        sub r2, r2, #3
+        b grid_move
+
+    grid_down:
+        cmp r2, #12
+        bge done
+        add r2, r2, #3
+
+    grid_move:
         str r2, [r4, #0xc84]
         b cursor_sound
 
@@ -2776,11 +2978,14 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         bne erase_no
         tst r1, #1
         bne erase_activate
-        ands r3, r1, #0xf0
+        ands r3, r1, #0x30
         beq done
-        tst r1, #0x60
+        tst r1, #0x20
         movne r2, #0
         moveq r2, #1
+        ldr r3, [r4, #0xc84]
+        cmp r2, r3
+        beq done
         str r2, [r4, #0xc84]
         b cursor_sound
 
@@ -2795,11 +3000,14 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         b click_item
 
     confirmation:
-        tst r1, #0xf0
+        tst r1, #0x30
         beq confirmation_activate
-        tst r1, #0x60
+        tst r1, #0x20
         movne r2, #0
         moveq r2, #1
+        ldr r3, [r4, #0xc84]
+        cmp r2, r3
+        beq done
         str r2, [r4, #0xc84]
         b cursor_sound
 
@@ -3076,11 +3284,19 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         strh r1, [r7, #4]
         cmp r1, #0
         beq finish
+        and r2, r1, #3
+        cmp r2, #3
+        beq finish
 
-        ands r2, r1, #0xf0
+        ands r2, r1, #0x30
         beq check_buttons
         ldr r2, [r7, #8]
-        eor r2, r2, #1
+        tst r1, #0x20
+        moveq r3, #1
+        movne r3, #0
+        cmp r2, r3
+        beq finish
+        mov r2, r3
         str r2, [r7, #8]
         mov r0, #0
         mov r1, #0x35
@@ -3735,6 +3951,49 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         ''',
     )
 
+    # This original overlay-0 call plays the native Game Select cursor sound.
+    # Convert its cue only during a D-pad tile movement, never during gameplay
+    # or a touchscreen-triggered Game Select call.
+    game_cursor_audio_address = lock_pitch_address + len(lock_pitch_helper)
+    game_cursor_audio = assemble(
+        game_cursor_audio_address,
+        '''
+        push {r3, lr}
+        cmp r2, #0x3e
+        beq check_navigation
+        cmp r2, #0x55
+        bne play_native
+
+    check_navigation:
+        ldr r3, cursor_sound_flag
+        ldr r3, [r3]
+        cmp r3, #1
+        bne play_native
+        ldr r3, cursor_index
+        ldr r3, [r3]
+        mov r2, #0x35
+        cmp r3, #0x19
+        blt play_native
+        cmp r3, #0x1d
+        movlt r2, #0x29
+
+    play_native:
+        bl 0x02014520
+        pop {r3, pc}
+
+    cursor_sound_flag:
+        .word 0x0228f218
+    cursor_index:
+        .word 0x0228f20c
+        ''',
+    )
+    cursor_sound_flag_address = game_cursor_audio_address + len(game_cursor_audio)
+    if game_cursor_audio.count(cursor_flag_placeholder) != 1:
+        raise ValueError('Expected one Game Select audio flag pointer')
+    game_cursor_audio = game_cursor_audio.replace(
+        cursor_flag_placeholder, cursor_sound_flag_address.to_bytes(4, 'little')
+    )
+
     menu_audio_routines = (
         (medal_helper_address, medal_helper),
         (battle_helper_address, battle_helper),
@@ -3785,6 +4044,8 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         + title_chord_sound
         + title_heartbeat
         + lock_pitch_helper
+        + game_cursor_audio
+        + bytes(4)
     )
     expected_address = install_arm9_extension(rom, extension)
     if expected_address != extension_address:
@@ -3803,10 +4064,19 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         rom, 0x02038280,
         assemble(0x02038280, f'bl 0x{lock_pitch_address:08x}'),
     )
+    write_overlay(
+        rom, 0, 0x02281400,
+        assemble(0x02281400, f'bl 0x{game_cursor_audio_address:08x}'),
+    )
     _, game_base, game_size, _, game_start, _ = overlay_info(rom, 18)
     game_helper_address = 0x0228F220
     game_helper_start = game_start + game_helper_address - game_base
     game_helper_code = bytes(rom[game_helper_start : game_start + game_size])
+    if game_helper_code.count(cursor_flag_placeholder) != 1:
+        raise ValueError('Expected one Game Select navigation flag pointer')
+    game_helper_code = game_helper_code.replace(
+        cursor_flag_placeholder, cursor_sound_flag_address.to_bytes(4, 'little')
+    )
     game_helper_audio = route_ui_sound_calls(
         game_helper_address, game_helper_code, ui_sound_helper_address
     )

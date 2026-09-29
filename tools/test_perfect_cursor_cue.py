@@ -43,7 +43,7 @@ def run_case(
         press(emu, Keys.KEY_RIGHT, hold=8, after=50)
 
     cursor_index = word(emu, 0x0228F20C)
-    destination_index = (cursor_index + (1 if move_to_second else -5)) % 55
+    destination_index = cursor_index + (1 if move_to_second else 5)
     destination = word(emu, scene + 0xBE8 + destination_index * 4)
     if destination == 0:
         raise RuntimeError(f"No tile at test index {destination_index}")
@@ -87,7 +87,7 @@ def run_case(
     emu.memory.register_exec(0x0228F314, capture_helper_key)
     emu.memory.register_exec(0x0228F244, capture_busy)
     enabled[0] = True
-    press(emu, Keys.KEY_RIGHT if move_to_second else Keys.KEY_UP,
+    press(emu, Keys.KEY_RIGHT if move_to_second else Keys.KEY_DOWN,
           hold=4, after=4)
     enabled[0] = False
 
@@ -104,7 +104,7 @@ def run_case(
     )
     if final_index != destination_index:
         raise AssertionError("D-pad did not move to the test tile")
-    return plays, pitches, word(emu, campaign + 0x434)
+    return plays, pitches, word(emu, word(emu, scene + 8) + 0x5c)
 
 
 def main() -> None:
@@ -119,15 +119,17 @@ def main() -> None:
     try:
         emu.open(str(rom))
         emu.volume_set(0)
-        for second, sound_id in ((False, 0x3e), (True, 0x55)):
+        for second in (False, True):
             inactive = run_case(emu, rom, state, perfect_active=False,
                                 move_to_second=second)
             active = run_case(emu, rom, state, perfect_active=True,
                               move_to_second=second)
-            print(f'sound=0x{sound_id:02x} inactive={inactive} active={active}')
-            assert (0, sound_id) in inactive[0]
+            print(f'second={second} inactive={inactive} active={active}')
+            native_ids = {sound for context, sound in inactive[0]
+                          if context == 0 and sound == 0x35}
+            assert native_ids, 'No native Game Select cursor cue'
             assert not any(pitch == 0x40 for _, pitch in inactive[1])
-            assert (0, sound_id) in active[0]
+            assert all((0, sound) in active[0] for sound in native_ids)
             assert active[2] and (active[2], 0x40) in active[1], (
                 'Perfect pitch must change the actually playing native cue'
             )
