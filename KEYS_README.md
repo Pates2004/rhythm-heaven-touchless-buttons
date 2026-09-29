@@ -113,6 +113,10 @@ to return to the games. No direction wraps. A visible locked game is still
 selectable: its cursor cue is pitched down, and `A` plays the unavailable cue
 without starting it. Games use the original game-touch cue (0x35) on D-pad
 navigation; physical touch still uses its original 0x35/0x36 sequence.
+The game description can open automatically after selecting a save. Pressing
+a direction closes it and makes that move in the same press; `B` closes it
+without moving, while `A` confirms it. A move blocked by the grid boundary
+closes the description without playing a game cursor cue.
 The four extras on the far left and ordinary submenus use the save/pause
 cursor cue (0x29); the game lists inside Medal Corner use 0x35. Airboarder
 is a separate stage outside the 50-tile Game Select grid, so this navigation

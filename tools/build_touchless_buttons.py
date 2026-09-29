@@ -1441,11 +1441,23 @@ def apply_game_select_patch(rom: bytearray) -> None:
         bl 0x02288e7c
 
     have_cursor:
+        adr r0, pending_direction
+        ldr r1, [r0]
+        cmp r1, #0
+        beq read_direction
+        mov r2, #0
+        str r2, [r0]
+        mov r0, r1
+        b navigate
+
+    read_direction:
         ldr r0, key_state
         ldrh r0, [r0, #2]
         and r1, r0, #3
         cmp r1, #3
         beq done
+
+    navigate:
         ands r1, r0, #0xf0
         beq check_accept
         ldr r5, cursor_state
@@ -1706,7 +1718,7 @@ def apply_game_select_patch(rom: bytearray) -> None:
         cmp r1, #3
         beq done
         tst r0, #3
-        beq done
+        beq description_direction
         mov r8, r0
         add r0, r4, #0x1000
         ldr r5, [r0, #0x190]
@@ -1748,7 +1760,19 @@ def apply_game_select_patch(rom: bytearray) -> None:
         bne selected_search
         b done
 
+    description_direction:
+        ands r1, r0, #0xf0
+        beq done
+        adr r2, pending_direction
+        str r1, [r2]
+        mov r0, r4
+        bl 0x0228aea0
+        b done
+
     cancel_description:
+        adr r0, pending_direction
+        mov r1, #0
+        str r1, [r0]
         mov r0, r4
         bl 0x0228aea0
         b done
@@ -1856,6 +1880,8 @@ def apply_game_select_patch(rom: bytearray) -> None:
         .word 0x0228f208
     cursor_sound_flag:
         .word 0x0228f218
+    pending_direction:
+        .word 0
     tile_vtable:
         .word 0x0228d3e0
     game_state:
