@@ -155,13 +155,13 @@ def main() -> None:
             events.clear()
             press(emu, Keys.KEY_RIGHT, hold=8, after=40)
             cursor = next((event for event in events
-                           if event['id'] == 0x35
+                           if event['id'] == 0x3e
                            and event['bank'] and event['started']), None)
-            assert cursor is not None, f'No touch-matched game cursor cue: {events}'
-            assert [event['id'] for event in events] == [0x35], (
+            assert cursor is not None, f'No Game Select movement cue: {events}'
+            assert [event['id'] for event in events] == [0x3e], (
                 f'Game Select played duplicate or unrelated cues: {events}'
             )
-            print('game_select=touch_cursor_played_without_duplicate')
+            print('game_select=movement_cursor_played_without_duplicate')
             press(emu, Keys.KEY_LEFT, hold=8, after=40)
             events.clear()
             press(emu, Keys.KEY_LEFT, hold=8, after=40)

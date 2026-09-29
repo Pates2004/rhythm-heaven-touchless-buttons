@@ -33,6 +33,9 @@ def main() -> None:
     parser.add_argument('--ram-game-limit', type=int, choices=(30,),
                         help='Emulate the intermediate 30-game layout in RAM only.')
     parser.add_argument('--no-refresh', action='store_true')
+    parser.add_argument('--game-cue', type=lambda value: int(value, 0),
+                        default=0x3e)
+    parser.add_argument('--debug-audio', action='store_true')
     args = parser.parse_args()
     if args.natural and args.ram_game_limit:
         parser.error('A RAM-modified layout is not a natural progression test')
@@ -81,17 +84,20 @@ def main() -> None:
 
         pointers: dict[int, int] = {}
         available_tiles: set[int] = set()
-        for position, index in enumerate(sorted(TILE_INDICES)):
+        for index in sorted(TILE_INDICES):
             tile = word(emu, scene + 0xBE8 + index * 4)
             if not tile or word(emu, tile) != TILE_VTABLE:
                 raise AssertionError(f"Missing game tile at index {index}")
             pointers[tile] = index
             # Exercise the complete ten-column layout independently of save progress.
             if args.ram_game_limit is not None:
-                emu.memory.write_long(tile + 8, int(position < args.ram_game_limit))
+                visible = int(position < 25 or index >= 30 and index % 5 == 0)
+                emu.memory.write_long(tile + 8, visible)
+                emu.memory.write_long(tile + 0x90, visible)
             elif not args.natural:
                 emu.memory.write_long(tile + 8, 1)
-            if word(emu, tile + 8):
+                emu.memory.write_long(tile + 0x90, 1)
+            if word(emu, tile + 8) or word(emu, tile + 0x90):
                 available_tiles.add(index)
 
         for index in sorted(SIDE_INDICES):
@@ -102,18 +108,29 @@ def main() -> None:
 
         run_frames(emu, 2)
         start = word(emu, CURSOR_INDEX)
-        expected_path = sorted(available_tiles | SIDE_INDICES)
-        assert start == expected_path[0], (start, expected_path[0])
-        visited: list[int] = [start]
+        assert start == 0, f'Expected the first game at entry, got {start}'
+        visited: set[int] = {start}
         view_columns: set[int] = set()
-        for _ in range(len(expected_path) - 1):
+
+        def move(key: int, expected: int) -> None:
+            previous = word(emu, CURSOR_INDEX)
             sounds.clear()
             pitches.clear()
-            measuring[0] = args.natural
-            press(emu, Keys.KEY_RIGHT, hold=4, after=24)
+            measuring[0] = True
+            press(emu, key, hold=4, after=24)
             measuring[0] = False
             pointer = word(emu, CURSOR_POINTER)
             index = word(emu, CURSOR_INDEX)
+            if args.debug_audio:
+                print(f'audio_step={previous}->{index} '
+                      f'sounds={sounds} pitches={pitches} '
+                      f'owner=0x{word(emu, scene + 8):08x}', flush=True)
+            assert index == expected, (key, previous, expected, index, sounds)
+            if index == previous:
+                assert not any(cue in (0x29, args.game_cue) for cue in sounds), (
+                    'Sound at a blocked edge', key, index, sounds
+                )
+                return
             if pointers.get(pointer) != index:
                 raise AssertionError(
                     f"Cursor pointer/index mismatch: 0x{pointer:08x}/{index}"
@@ -136,11 +153,11 @@ def main() -> None:
                     playable = word(emu, pointer + 8) != 0
                     is_target = playable and mode != 0 and selected == target
                     raised = 0x40 in pitches
-                    assert 0x35 in sounds, (
-                        f'No audible cursor sound at tile {index}: {sounds}, {pitches}'
+                    assert args.game_cue in sounds, (
+                        f'No movement cue at tile {index}: {sounds}, {pitches}'
                     )
-                    assert 0xFFFFFFC0 not in pitches, (
-                        f'Playable game {index} received a locked cue: {pitches}'
+                    assert (0xFFFFFFC0 in pitches) == (not playable), (
+                        f'Locked cue mismatch at game {index}: {pitches}'
                     )
                     assert is_target == raised, (
                         f'Perfect cue mismatch at tile {index}: '
@@ -150,6 +167,9 @@ def main() -> None:
                     campaign_observations.append((index, mode, is_target, raised))
             else:
                 expected_column = 4
+                assert 0x29 in sounds and args.game_cue not in sounds, (
+                    'Extras must use the save/pause cursor cue', sounds
+                )
             if visible_column != expected_column:
                 raise AssertionError(
                     f"Cursor {index} is outside its view: "
@@ -162,33 +182,41 @@ def main() -> None:
                 emu.screenshot().save(
                     output.with_name(output.name + f"_tile_{index:02d}.png")
                 )
-            visited.append(index)
+            visited.add(index)
 
-        if visited != expected_path:
-            raise AssertionError(f'Unexpected navigation targets: {visited}')
-        for key in (Keys.KEY_RIGHT, Keys.KEY_DOWN):
-            sounds.clear()
-            measuring[0] = True
-            press(emu, key, hold=4, after=24)
-            measuring[0] = False
-            assert word(emu, CURSOR_INDEX) == expected_path[-1]
-            assert not any(sound in (0x29, 0x35) for sound in sounds), (
-                f'Cursor sounded past the last game: {sounds}'
-            )
-        for expected in reversed(expected_path[:-1]):
-            press(emu, Keys.KEY_LEFT, hold=4, after=24)
-            assert word(emu, CURSOR_INDEX) == expected, (
-                f'Backward traversal missed {expected}'
-            )
-        for key in (Keys.KEY_LEFT, Keys.KEY_UP):
-            sounds.clear()
-            measuring[0] = True
-            press(emu, key, hold=4, after=24)
-            measuring[0] = False
-            assert word(emu, CURSOR_INDEX) == start
-            assert not any(sound in (0x29, 0x35) for sound in sounds), (
-                f'Cursor sounded before the first game: {sounds}'
-            )
+        def tile_index(column: int, row: int) -> int:
+            return column % 5 + row * 5 + (30 if column >= 5 else 0)
+
+        move(Keys.KEY_LEFT, 25)
+        for index in range(26, 29):
+            move(Keys.KEY_DOWN, index)
+        move(Keys.KEY_DOWN, 28)
+        for index in range(27, 24, -1):
+            move(Keys.KEY_UP, index)
+        move(Keys.KEY_RIGHT, 0)
+
+        visible_columns = [column for column in range(10)
+                           if tile_index(column, 0) in available_tiles]
+        assert visible_columns and visible_columns[0] == 0
+        for place, column in enumerate(visible_columns):
+            for row in range(1, 5):
+                move(Keys.KEY_DOWN, tile_index(column, row))
+            move(Keys.KEY_DOWN, tile_index(column, 4))
+            for row in range(3, -1, -1):
+                move(Keys.KEY_UP, tile_index(column, row))
+            move(Keys.KEY_UP, tile_index(column, 0))
+            if place + 1 < len(visible_columns):
+                move(Keys.KEY_RIGHT, tile_index(visible_columns[place + 1], 0))
+        last = tile_index(visible_columns[-1], 0)
+        move(Keys.KEY_RIGHT, last)
+        for column in reversed(visible_columns[:-1]):
+            move(Keys.KEY_LEFT, tile_index(column, 0))
+        move(Keys.KEY_LEFT, 25)
+        move(Keys.KEY_LEFT, 25)
+        move(Keys.KEY_UP, 25)
+        assert visited == available_tiles | SIDE_INDICES, (
+            'Visible tiles not reachable', sorted((available_tiles | SIDE_INDICES) - visited)
+        )
         if 29 in visited:
             raise AssertionError("Slider placeholder index 29 received the cursor")
 
@@ -197,14 +225,10 @@ def main() -> None:
             for pointer, index in pointers.items()
             if index in available_tiles
         }
-        expected_columns = (
-            set(range(5)) | {6}
-            if args.ram_game_limit == 30
-            else set(range(5)) | set(range(6, 11))
-        )
+        expected_columns = set(range(5)) | set(range(6, 11))
         if not args.natural and columns != expected_columns:
             raise AssertionError(f"Unexpected game columns: {sorted(columns)}")
-        expected_views = {4, 5} if args.ram_game_limit == 30 else set(range(6))
+        expected_views = set(range(6))
         if not args.natural and view_columns != expected_views:
             raise AssertionError(f"Game Select missed a camera column: {view_columns}")
 

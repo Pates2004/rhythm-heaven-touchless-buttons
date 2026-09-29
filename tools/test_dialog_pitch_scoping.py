@@ -260,7 +260,7 @@ def main() -> None:
         pitches.clear()
         press(emu, Keys.KEY_DOWN, hold=4, after=30)
         assert memory.read_long(0x0228f20c) == target
-        assert 0x35 in sounds and any((pitch, previous) == (0x40, 0)
+        assert 0x3e in sounds and any((pitch, previous) == (0x40, 0)
                                        for _, pitch, previous in pitches), (
             'Perfect must raise only the native cursor by one semitone', pitches
         )

@@ -14,8 +14,8 @@ UPDATE = 0x0228ACAC
 CURSOR = 0x0228F20C
 POINTER = 0x0228F208
 TILE_VTABLE = 0x0228D3E0
-CURSOR_CUES = {0x29, 0x35}
-GAME_CUES = {0x35}
+CURSOR_CUES = {0x29, 0x3e}
+GAME_CUES = {0x3e}
 
 
 def tile_index(column: int, row: int) -> int:

@@ -124,9 +124,9 @@ def main() -> None:
 
         expected_cues = {0x35} if args.replace_button_cue else NATIVE_CUES
         if args.expect_patched:
-            expected_cues = {0x35}
+            expected_cues = {0x3e}
             for direction in ('dpad_right', 'dpad_down'):
-                assert [sound for sound, _ in results[direction]] == [0x35], (
+                assert [sound for sound, _ in results[direction]] == [0x3e], (
                     direction, results[direction]
                 )
             assert all([sound for sound, _ in results[label]] == [0x35, 0x36]
@@ -135,20 +135,21 @@ def main() -> None:
                 results['dpad_left_extras']
             )
             assert [sound for sound, _ in results['dpad_extras_down']] == [0x29]
-            assert [sound for sound, _ in results['dpad_extras_right']] == [0x35]
+            assert [sound for sound, _ in results['dpad_extras_right']] == [0x3e]
         assert any(sound in expected_cues for sound, _ in results['dpad_right'])
         assert any(sound in expected_cues for sound, _ in results['dpad_down'])
-        touch_cues = {sound for label in ('touch_64_96', 'touch_236_96')
-                      for sound, _ in results[label] if sound in expected_cues}
-        if touch_cues:
-            assert touch_cues.intersection(
-                sound for sound, _ in results['dpad_right'] + results['dpad_down']
-            ), 'Touch and D-pad use unrelated cursor sound IDs'
-            print('native_touch_and_dpad_cursor_ids_overlap=ok')
+        if args.expect_patched:
+            print('native_touch_preserved_separately_from_button_movement=ok')
         else:
-            if args.expect_patched:
-                raise AssertionError('Native touch cursor was not observed')
-            print('touch_and_unpatched_dpad_ids_differ=expected')
+            touch_cues = {sound for label in ('touch_64_96', 'touch_236_96')
+                          for sound, _ in results[label] if sound in expected_cues}
+            if touch_cues:
+                assert touch_cues.intersection(
+                    sound for sound, _ in results['dpad_right'] + results['dpad_down']
+                ), 'Touch and D-pad use unrelated cursor sound IDs'
+                print('native_touch_and_dpad_cursor_ids_overlap=ok')
+            else:
+                print('touch_and_unpatched_dpad_ids_differ=expected')
     finally:
         emu.volume_set(0)
         emu.destroy()

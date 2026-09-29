@@ -111,8 +111,9 @@ without stopping on the touchscreen slider. Left from the leftmost game
 column reaches the four extras; move through those with Up/Down and Right
 to return to the games. No direction wraps. A visible locked game is still
 selectable: its cursor cue is pitched down, and `A` plays the unavailable cue
-without starting it. Unlocked games use the original touch-on-game cue (0x35),
-while extras use a different cursor cue (0x29). `A` on a playable game opens its description with a
+without starting it. Games use the original Touchless movement cue (0x3E)
+on D-pad navigation; the touch-on-game cue (0x35) remains available through
+touch. Extras use the save/pause cursor cue (0x29). `A` on a playable game opens its description with a
 confirmation sound; another `A` confirms OK and `B` closes it. Touch selection
 remains available when unlocked.
 
@@ -133,7 +134,7 @@ the previous release and was repeated with refreshed code, not a fresh save.
 While a minigame is paused, use Left/Right to move between Continue and Quit.
 Up/Down and directions past either end have no effect.
 The selected button visibly darkens and moving plays the same cursor cue
-as save-slot navigation (0x29), not the Game Select game cue (0x35). `A`
+as save-slot navigation (0x29), not the Game Select game cue (0x3E). `A`
 activates the selected choice; `B` resumes the game even if Quit was selected.
 The original touchscreen buttons still work when touch is unlocked. Closing
 and reopening pause starts with Continue selected again.

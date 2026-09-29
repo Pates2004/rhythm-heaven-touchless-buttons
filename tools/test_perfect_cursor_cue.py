@@ -128,7 +128,7 @@ def main() -> None:
                               move_to_second=second)
             print(f'second={second} inactive={inactive} active={active}')
             native_ids = {sound for context, sound in inactive[0]
-                          if context == 0 and sound == 0x35}
+                          if context == 0 and sound == 0x3e}
             assert native_ids, 'No native Game Select cursor cue'
             assert not any(pitch - previous == 0x40
                            for _, pitch, previous in inactive[1])
