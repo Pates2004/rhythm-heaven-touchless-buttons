@@ -1827,7 +1827,8 @@ def apply_game_select_patch(rom: bytearray) -> None:
         cmp r0, #0
         bne check_perfect
         mov r0, r5
-        mvn r1, #0x3f
+        ldr r1, [r5, #0x1c]
+        sub r1, r1, #0x40
         bl 0x0200c4d0
         b cursor_sound_done
 
@@ -1840,7 +1841,8 @@ def apply_game_select_patch(rom: bytearray) -> None:
         cmp r0, #0
         beq cursor_sound_done
         mov r0, r5
-        mov r1, #0x40
+        ldr r1, [r5, #0x1c]
+        add r1, r1, #0x40
         bl 0x0200c4d0
 
     cursor_sound_done:
@@ -3987,7 +3989,35 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word 0x0228f20c
         ''',
     )
-    cursor_sound_flag_address = game_cursor_audio_address + len(game_cursor_audio)
+    text_advance_address = game_cursor_audio_address + len(game_cursor_audio)
+    text_advance = assemble(
+        text_advance_address,
+        '''
+        push {r1}
+        ldr r0, [r5, #0x954]
+        ldr r1, action_mask
+        ldr r1, [r1]
+        tst r1, #0x8000
+        movne r0, #0
+        cmp r0, #0
+        bne text_done
+        ldr r1, key_state
+        ldrh r1, [r1, #2]
+        and r1, r1, #3
+        cmp r1, #1
+        moveq r0, #1
+
+    text_done:
+        pop {r1}
+        bx lr
+
+    action_mask:
+        .word 0x0203812c
+    key_state:
+        .word 0x02053610
+        ''',
+    )
+    cursor_sound_flag_address = text_advance_address + len(text_advance)
     if game_cursor_audio.count(cursor_flag_placeholder) != 1:
         raise ValueError('Expected one Game Select audio flag pointer')
     game_cursor_audio = game_cursor_audio.replace(
@@ -4045,6 +4075,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         + title_heartbeat
         + lock_pitch_helper
         + game_cursor_audio
+        + text_advance
         + bytes(4)
     )
     expected_address = install_arm9_extension(rom, extension)
@@ -4067,6 +4098,12 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     write_overlay(
         rom, 0, 0x02281400,
         assemble(0x02281400, f'bl 0x{game_cursor_audio_address:08x}'),
+    )
+    # The white in-game dialog reads the physical touch-down flag, not the
+    # gameplay touch event. Route a new A press through that dialog only.
+    write_overlay(
+        rom, 0, 0x0227F978,
+        assemble(0x0227F978, f'bl 0x{text_advance_address:08x}'),
     )
     _, game_base, game_size, _, game_start, _ = overlay_info(rom, 18)
     game_helper_address = 0x0228F220

@@ -37,6 +37,8 @@ obtained Touchless PPF passed through `--ppf`.
 Load the image from `installfiles` directly when testing. The bundled DeSmuME
 and melonDS recent-file settings point there; an older image under
 `C:/Dsmume/Roms` and old savestates do not represent the current build.
+An older copy also exists directly under `C:/Dsmume`; open the `installfiles`
+ROM by its full path to avoid testing that copy by mistake.
 
 ## Controls
 
@@ -44,6 +46,9 @@ See [KEYS_README.md](KEYS_README.md) for the complete control table and emulator
 mapping. In short: D-pad navigates menus, A confirms, B backs out, A/B/X/Y perform
 Touchless actions, Select skips available tutorials/dialogs, and L+R toggles the
 touchscreen lock.
+Ordinary in-game text advances with A, while A remains a Touchless action in
+interactive practice and gameplay. The lock also covers physical taps on
+introductory text.
 Game Select uses Up/Down within a five-game column and Left/Right between
 visible columns, automatically scrolling past the touchscreen slider. A visible
 locked game remains reachable and has its own audible cue; an active Perfect
@@ -74,8 +79,10 @@ confirmation and cancellation have UI cues, Game Select plays a confirmation
 cue when A opens a playable game's description, and L+R uses the same UI cue
 at different pitches. Save-menu and Game Select UI cues were verified through
 the sound bank and sequence-start path, not merely by logging API calls.
-On the installed ROM, 50 freshly captured game states yielded 550 matching
-button-input traces against Touchless. These checks do not prove successful
+On the previous release, 50 game states yielded 550 matching button-input
+traces against Touchless. The current release has a fresh Built to Scale
+practice-state parity check and an independent 50-game entry/action/pause run.
+These checks do not prove successful
 rhythm judgments in every game or hardware compatibility. No complete
 button-only clear of all games has been verified. The lock has audio feedback
 but no on-screen status message.

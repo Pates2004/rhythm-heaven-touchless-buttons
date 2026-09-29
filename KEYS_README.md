@@ -6,7 +6,7 @@ not a tested final release.
 
 | DS input | Action |
 | --- | --- |
-| `A` | Confirm or select in menus, including the game-description OK button. Performs Touchless actions in minigames. |
+| `A` | Confirm or select in menus, including the game-description OK button. Advance ordinary in-game text; perform the original Touchless action during interactive practice and minigames. |
 | `B` | Back or cancel in menus, including game descriptions. Performs Touchless actions in minigames. |
 | `X` / `Y` | Touchless actions in minigames. |
 | `D-Pad` | Navigate menus, save slots, games, lists and options. Legacy Touchless game actions remain available. |
@@ -18,6 +18,7 @@ not a tested final release.
 
 Open `installfiles/Rhythm Heaven Touchless Buttons.nds` directly. The older
 `C:/Dsmume/Roms/Rhythm Heaven Touchless Buttons.nds` is a different build,
+`C:/Dsmume/Rhythm Heaven Touchless Buttons.nds` is another older copy,
 and the former ROM path at the project root no longer exists. Restart your
 emulator after switching ROMs; old savestates are not compatible.
 
@@ -47,6 +48,12 @@ both X/Y has been removed from gameplay. The new-save introduction keeps
 button-generated inputs until Game Select appears; result screens also use
 menu-style input, so A/B work there. The game's original Touchless behavior
 still needs score-level testing for each required action.
+
+When the game displays an ordinary white introductory text panel, `A` advances
+it with the same text sound as a physical tap. As soon as interactive practice
+starts, `A` returns to the original Touchless action. `Select` activates a
+visible Skip button; it is not needed to advance ordinary text. The touch lock
+also blocks physical taps on the introductory text while buttons keep working.
 
 The action-reference audit found that Love Lizards, Love Lab and segments
 of Remixes 3, 4 and 10 require a slide. No new slide button mapping has been
@@ -88,6 +95,13 @@ the entire discarded area is zero. Keep the original; import the prepared
 copy into an emulator using 64-Kbit save memory. Do not overwrite an existing
 emulator save without making a backup. Loading this prepared save in the
 DeSmuME Python backend was verified; other emulator import flows were not.
+In the Windows DeSmuME GUI, open the current ROM above, use
+**File > Import Backup Memory** with `save/Rhythm Heaven Touchless 64Kbit.sav`,
+then reset the game. The original `save/Rhythm Heaven Touchless.sav` is the
+512-KiB padded source and should be left unchanged. DeSmuME keeps its own
+per-ROM `.dsv` file under `C:/Dsmume/Battery`; preserve an existing `.dsv`
+before importing a different save. If the GUI asks for a save type, choose
+64 Kbit (8 KiB). GUI import has not been independently replayed here.
 
 ## Game Select
 
@@ -109,8 +123,10 @@ Medal Corner was checked independently.
 
 The game cursor sound rises by one semitone only on a game with a currently
 active Perfect challenge. Inactive campaigns, unrelated games and extras do
-not get that pitch change. This was checked with both a naturally scheduled
-Perfect and RAM-simulated active/inactive states in muted DeSmuME.
+not get that pitch change. The offset is relative to the game's original
+cursor pitch; selecting a game does not reuse it. This was checked with a
+RAM-simulated Perfect in muted DeSmuME; the earlier natural Perfect test used
+the previous release and was repeated with refreshed code, not a fresh save.
 
 ## Pause
 

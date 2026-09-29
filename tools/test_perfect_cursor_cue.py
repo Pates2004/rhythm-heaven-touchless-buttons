@@ -59,7 +59,7 @@ def run_case(
     run_frames(emu, 120)
 
     plays: list[tuple[int, int]] = []
-    pitches: list[tuple[int, int]] = []
+    pitches: list[tuple[int, int, int]] = []
     helper_keys: list[int] = []
     busy_values: list[int] = []
     enabled = [False]
@@ -72,7 +72,9 @@ def run_case(
     def capture_pitch(_address: int, _size: int) -> None:
         if enabled[0]:
             regs = emu.memory.register_arm9
-            pitches.append((regs.r0 & 0xffffffff, regs.r1 & 0xffffffff))
+            handle = regs.r0 & 0xffffffff
+            pitches.append((handle, regs.r1 & 0xffffffff,
+                            word(emu, handle + 0x1c) if handle else 0))
 
     def capture_helper_key(_address: int, _size: int) -> None:
         if enabled[0]:
@@ -128,10 +130,11 @@ def main() -> None:
             native_ids = {sound for context, sound in inactive[0]
                           if context == 0 and sound == 0x35}
             assert native_ids, 'No native Game Select cursor cue'
-            assert not any(pitch == 0x40 for _, pitch in inactive[1])
+            assert not any(pitch - previous == 0x40
+                           for _, pitch, previous in inactive[1])
             assert all((0, sound) in active[0] for sound in native_ids)
-            assert active[2] and (active[2], 0x40) in active[1], (
-                'Perfect pitch must change the actually playing native cue'
+            assert active[2] and (active[2], 0xbf, 0x7f) in active[1], (
+                'Perfect pitch must raise the native cursor by one semitone'
             )
     finally:
         emu.volume_set(0)

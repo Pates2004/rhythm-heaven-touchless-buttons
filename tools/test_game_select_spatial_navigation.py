@@ -47,7 +47,7 @@ def main() -> None:
     scene = [0]
     sounds: list[int] = []
     native_cues: list[tuple[int, int, bool]] = []
-    pitches: list[tuple[int, int]] = []
+    pitches: list[tuple[int, int, int]] = []
     try:
         emu.open(str(args.rom.resolve()))
         emu.volume_set(0)
@@ -73,12 +73,13 @@ def main() -> None:
                 native_cues.append((sound, index, active))
 
         emu.memory.register_exec(0x0200C320, capture_sound)
-        emu.memory.register_exec(
-            0x0200C4D0, lambda _a, _s: pitches.append((
-                emu.memory.register_arm9.r0 & 0xFFFFFFFF,
-                emu.memory.register_arm9.r1 & 0xFFFFFFFF,
-            )),
-        )
+        def capture_pitch(_address: int, _size: int) -> None:
+            regs = emu.memory.register_arm9
+            handle = regs.r0 & 0xffffffff
+            pitches.append((handle, regs.r1 & 0xffffffff,
+                            mem.read_long(handle + 0x1c) if handle else 0))
+
+        emu.memory.register_exec(0x0200C4D0, capture_pitch)
         emu.savestate.load_file(str(args.state.resolve()))
         emu.volume_set(0)
         run_frames(emu, 8)
@@ -166,7 +167,8 @@ def main() -> None:
             assert mem.read_long(POINTER) == (sides[actual] if 25 <= actual <= 28
                                                else tiles[actual])
             cues = CURSOR_CUES.intersection(sounds)
-            raised = [(handle, pitch) for handle, pitch in pitches if pitch == 0x40]
+            raised = [(handle, pitch) for handle, pitch, previous in pitches
+                      if previous == 0x7f and pitch == previous + 0x40]
             if actual == before:
                 assert not cues, ('Sound at boundary', key, before, sounds)
                 assert not raised, ('Perfect cue at boundary', key, before, pitches)
@@ -188,7 +190,8 @@ def main() -> None:
                     ), ('Pitch did not reach the native cursor sound', raised)
                     perfect_verified += 1
                 if actual == locked_index:
-                    assert any(pitch == 0xFFFFFFC0 for _, pitch in pitches), (
+                    assert any((previous, pitch) == (0x7f, 0x3f)
+                               for _, pitch, previous in pitches), (
                         'No distinct locked-game pitch', actual, sounds, pitches
                     )
                 game_state = mem.read_long(0x0228F204)
@@ -197,7 +200,7 @@ def main() -> None:
                 assert view == 5 - max(0, stage_col - 5), (actual, view, stage_col)
                 seen_views.add(view)
             assert all(handle == 0 or 0x02000000 <= handle < 0x02400000
-                       for handle, _ in pitches), ('Invalid audio handle', pitches)
+                       for handle, _, _ in pitches), ('Invalid audio handle', pitches)
             visited.add(actual)
             return actual
 
