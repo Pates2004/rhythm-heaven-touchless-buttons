@@ -1,0 +1,13 @@
+/out/
+/.venv/
+__pycache__/
+*.nds
+*.ups
+*.ppf
+*.bps
+*.ips
+*.sav
+*.dsv
+*.dst
+*.SaveRAM
+*.State
