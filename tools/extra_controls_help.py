@@ -120,16 +120,16 @@ def glyph_rectangles(character):
     return result
 
 
-def page_rectangles(lines, footer=False, index=0, total=1):
-    result = [(3, 232, 189, 252)] if footer else [(14, 24, 189, 252)]
-    text = [(234, 'X: CONTROLS')] if footer else [
+def page_rectangles(lines, index=0, total=1):
+    result = [(14, 24, 189, 252)]
+    text = [
         (28 + row * 20, line) for row, line in enumerate((lines[0], '', *lines[1:]))
     ] + [(208, f'{index+1}/{total} LEFT/RIGHT'), (230, 'A/B/TAP: CLOSE')]
     for y, line in text:
         if len(line) > 15 or y + 14 > 252:
             raise ValueError(f'Controls page does not fit: {line!r}')
         for column, char in enumerate(line):
-            left, advance = (6, 12) if footer else (18, 11)
+            left, advance = 18, 11
             result.extend((left + column * advance + x1 * 2, y + y1 * 2,
                            left + column * advance + x2 * 2, y + y2 * 2)
                           for x1, y1, x2, y2 in glyph_rectangles(char))
@@ -378,25 +378,25 @@ def assemble_help(address, assemble, repeat, sound, contexts, signatures):
         str r0, [r4, #32]
         ldr r0, [r4, #12]
         cmp r0, #0
-        beq footer
-        ldr r0, [r4, #24]
-        ldr r1, guides_address
-        ldr r0, [r1, r0, lsl #3]
-        ldr r1, [r4, #20]
-        add r0, r0, r1
-        b select_page
-    footer:
-        ldr r0, [r4]
-        ldr r1, [r4, #4]
-        cmp r0, #0
+        @ The native menus use the entire lower edge for interactive buttons.
+        @ Draw only the explicitly opened guide, never over the closed menu.
         beq render_done
+        ldr r0, [r4, #24]
+        ldr r1, guide_count
         cmp r0, r1
-        bne render_done
-        ldr r0, footer_index
-    select_page:
+        bhs render_done
+        ldr r1, guides_address
+        add r1, r1, r0, lsl #3
+        ldmia r1, {{r0, r2}}
+        ldr r1, [r4, #20]
+        cmp r1, r2
+        bhs render_done
+        add r0, r0, r1
         ldr r1, pages_address
         ldr r4, [r1, r0, lsl #2]
         ldr r7, [r4], #4
+        cmp r7, #0
+        beq render_done
         ldr r0, dispcnt
         ldr r0, [r0]
         tst r0, #0x80
@@ -527,7 +527,7 @@ def assemble_help(address, assemble, repeat, sound, contexts, signatures):
     items_address: .word 0x03fac006
     prefix_address: .word 0x03fac007
     y_coordinates: .word 0x03fac008
-    footer_index: .word {sum(map(len, GUIDES))}
+    guide_count: .word {len(GUIDES)}
     keys_address: .word 0x02053610
     touch_address: .word 0x0205358c
     touch_history: .word 0x022703a4
@@ -561,7 +561,6 @@ def assemble_help(address, assemble, repeat, sound, contexts, signatures):
     for group in GUIDES:
         guides.append((len(pages), len(group)))
         pages.extend(page_rectangles(page, index=i, total=len(group)) for i, page in enumerate(group))
-    pages.append(page_rectangles((), footer=True))
     append('guides', b''.join(struct.pack('<II', *row) for row in guides))
     append('items', struct.pack('<27I', *(ITEM_GUIDES.get(i, 1) for i in range(27))))
     append('prefix', PREFIX)

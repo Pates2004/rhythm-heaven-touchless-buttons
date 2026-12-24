@@ -111,7 +111,8 @@ cannot bypass the native Play requirement.
 | Chopstick Match | A/Y/Up/Down contacts, releasing lifts, and B/Left flicks. |
 | Guitar Lessons | Tap with A to mute, flick with B to strum. When bending is enabled, use R in right-hand mode or L in Lefty mode after the strum. Release the shoulder to return to normal. |
 
-Where offered, X in an Extras menu or native pause opens the controls guide.
+Press X in an Extras menu or native pause to open the controls guide.
+There is no permanent banner over the menu buttons.
 Left/Right turns pages. A, B, X or unlocked touch closes the guide without
 activating the menu command underneath. L+R still toggles the lock.
 
@@ -120,6 +121,8 @@ Read Something, Practice Flicking and Back. A opens the selected option.
 Use B to return from a list; from an article, B first returns to the list.
 After a mode ends, the Cafe menu is ready without an automatic conversation.
 Select Talk and press A to speak to the host. A or B advances the dialogue.
+In Listen to Music, move down past the available tracks to reach In order,
+Mixed up and Back. A selects the focused option. B returns directly to the Cafe.
 
 ## Save transfer and troubleshooting
 

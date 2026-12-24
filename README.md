@@ -10,7 +10,7 @@ L+R.
 
 ## Apply the UPS patch
 
-Download the `.ups` from [v1.0.1](https://github.com/Pates2004/rhythm-heaven-touchless-buttons-source/releases/tag/v1.0.1).
+Download the `.ups` from [v1.0.2](https://github.com/Pates2004/rhythm-heaven-touchless-buttons-source/releases/tag/v1.0.2).
 Use your own **clean, unmodified US Rhythm Heaven DS ROM**. Do not apply
 Touchless first. The patch already includes the changes needed for button play.
 
@@ -20,7 +20,7 @@ Touchless first. The patch already includes the changes needed for button play.
    of the clean ROM, then the UPS file. Keep checksum validation enabled.
    NUPS changes the selected file in place, so keep the original separate.
 3. Load the patched file from a cold boot. The expected output SHA-256 is
-   `db5ba69d92a8d9efa312ec0e907848c857184f44d439b9e260c6bea0ca9c9935`.
+   `bf5753e5148ba24764292a5728ef73bea09390f31301f36f1de47437e10ed004`.
 
 The UPS and the source build below produce the same game-only ROM. Do not
 apply the patch to an old Buttons build, an existing Touchless ROM, or a
@@ -53,8 +53,8 @@ commands. The build was verified with the pinned versions on Windows.
 
 Open `out/Rhythm Heaven Touchless Buttons.nds` in your emulator. The builder
 never changes the input and refuses to overwrite an existing output. Use
-`--output` to choose another new path. For v1.0.1, the resulting SHA-256 is
-`db5ba69d92a8d9efa312ec0e907848c857184f44d439b9e260c6bea0ca9c9935`.
+`--output` to choose another new path. For v1.0.2, the resulting SHA-256 is
+`bf5753e5148ba24764292a5728ef73bea09390f31301f36f1de47437e10ed004`.
 
 To check the ROM layout and confirm that the original non-title game assets
 are unchanged, run:
