@@ -8,6 +8,24 @@ L+R.
 
 [Player manual: setup, controls, Extras, saves and troubleshooting](MANUAL.md)
 
+## Apply the UPS patch
+
+Download the `.ups` from [v1.0.1](https://github.com/Pates2004/rhythm-heaven-touchless-buttons-source/releases/tag/v1.0.1).
+Use your own **clean, unmodified US Rhythm Heaven DS ROM**. Do not apply
+Touchless first. The patch already includes the changes needed for button play.
+
+1. Check that the input SHA-1 is `1a941fb6d518a0f74ade8a119bf632851c3d800a`
+   and its CRC32 is `13C65089`.
+2. In NUPS, choose **Apply an UPS patch to a file**, select a working copy
+   of the clean ROM, then the UPS file. Keep checksum validation enabled.
+   NUPS changes the selected file in place, so keep the original separate.
+3. Load the patched file from a cold boot. The expected output SHA-256 is
+   `db5ba69d92a8d9efa312ec0e907848c857184f44d439b9e260c6bea0ca9c9935`.
+
+The UPS and the source build below produce the same game-only ROM. Do not
+apply the patch to an old Buttons build, an existing Touchless ROM, or a
+save state. Keep a backup of your battery save before upgrading.
+
 ## Build
 
 You need Python 3.12 and your own legally obtained **US Rhythm Heaven ROM
@@ -35,8 +53,8 @@ commands. The build was verified with the pinned versions on Windows.
 
 Open `out/Rhythm Heaven Touchless Buttons.nds` in your emulator. The builder
 never changes the input and refuses to overwrite an existing output. Use
-`--output` to choose another new path. For v1.0.0, the resulting SHA-256 is
-`8621f8d90da9207e23ce25eaf7c50aff4cbeee2436c00243dd78b854b9453a4d`.
+`--output` to choose another new path. For v1.0.1, the resulting SHA-256 is
+`db5ba69d92a8d9efa312ec0e907848c857184f44d439b9e260c6bea0ca9c9935`.
 
 To check the ROM layout and confirm that the original non-title game assets
 are unchanged, run:
@@ -47,11 +65,10 @@ are unchanged, run:
 
 ## Scope and credits
 
-This is the game-only source edition. No ROM, binary patch, game resources,
-emulator, saves or screen-reader integration is distributed here. The ROM
-builder reads the required original assets and text from your local input.
-An ordinary binary delta can include original bytes where the build moves
-game data, so the release uses source archives instead.
+This is the game-only edition. The source archive contains the builder, tests
+and documentation. The separate UPS delta requires the matching US game.
+Neither includes a complete ROM, emulator, save data or screen-reader scripts.
+The builder reads the required original assets and text from your local input.
 
 The [MIT license](LICENSE) applies to this project's own contributions, not
 to the base game, its assets or Skelux's original mod. Credit to Skelux for

@@ -27,6 +27,14 @@ def main() -> None:
     args = parser.parse_args()
     rom = args.rom.read_bytes()
     if args.check_pad_hook:
+        # Cafe hover sets r1 to 1. Its caller must restore the real key edge
+        # before dispatching A/B, including on the first frame after a return.
+        extension_base, extension = added_arm9_autoload(rom)
+        cafe = 0x02297344
+        focus = assemble(cafe, 'push {r1, r2}; bl 0x02285fb8; pop {r1, r2}; tst r1, #2')
+        offset = cafe - extension_base
+        assert extension[offset:offset + len(focus)] == focus, 'Cafe hover clobbers input'
+        print('cafe_hover_input=preserved')
         # The native early return keeps D-pad input from stalling Remix 1.
         arm9_file, _, arm9_ram, _ = struct.unpack_from('<4I', rom, 0x20)
         native_return = arm9_file + 0x0200F884 - arm9_ram

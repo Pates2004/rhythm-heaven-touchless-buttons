@@ -2,7 +2,8 @@
 
 ## Start playing
 
-Use the [build instructions](README.md#build), then load the generated
+Use the [UPS patch on a clean US ROM](README.md#apply-the-ups-patch) or
+[build from an existing Touchless ROM](README.md#build), then load the resulting
 `.nds` in a Nintendo DS emulator. Disable automatic loading of an old
 save state for the first boot. The controls below are DS buttons, not
 necessarily the same letters on a keyboard. For example:
@@ -113,6 +114,12 @@ cannot bypass the native Play requirement.
 Where offered, X in an Extras menu or native pause opens the controls guide.
 Left/Right turns pages. A, B, X or unlocked touch closes the guide without
 activating the menu command underneath. L+R still toggles the lock.
+
+In the Cafe, Up/Down moves between Talk to the Barista, Listen to Music,
+Read Something, Practice Flicking and Back. A opens the selected option.
+Use B to return from a list; from an article, B first returns to the list.
+After a mode ends, the Cafe menu is ready without an automatic conversation.
+Select Talk and press A to speak to the host. A or B advances the dialogue.
 
 ## Save transfer and troubleshooting
 

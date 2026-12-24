@@ -2774,13 +2774,15 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         cmp r5, #4
         bls have_cursor
         mov r5, #0
-        add r0, r4, #0xb00
-        add r0, r0, #0xec
-        ldr r0, [r0]
+        ldr r0, [r4, #0xbec]
         cmp r0, #0
         beq input_done
         str r5, [r6]
+        @ The native hover routine sets r1 to 1. Keep the actual key edge
+        @ across that call, or merely entering the Cafe selects Talk.
+        push {r1, r2}
         bl 0x02285fb8
+        pop {r1, r2}
 
     have_cursor:
         tst r1, #2
