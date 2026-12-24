@@ -1,145 +1,76 @@
 # Rhythm Heaven Touchless Buttons
 
-Button-control work for the USA release of Rhythm Heaven Touchless on Nintendo DS.
+A Nintendo DS button-control mod built on [Skelux's Rhythm Heaven Touchless](https://www.youtube.com/watch?v=7RG2ntq1eZ4).
+It adds D-pad and button navigation to the title, saves, Game Select, Extras,
+dialogues, pause and results. The original Touchless minigame controls remain
+the basis for play. Physical touch is still available and can be locked with
+L+R.
 
-The project keeps the original Touchless minigame input code while adding
-controller input for the title screen, save menus, Game Select, tutorial
-skipping, Perfect feedback, and result screens.
+[Player manual: setup, controls, Extras, saves and troubleshooting](MANUAL.md)
 
-## Repository policy
+## Apply the UPS patch
 
-This repository is source-only. It does not contain a Nintendo ROM, the Touchless
-ROM, a ROM patch, emulator binaries, save files, or savestates. Those files are
-ignored by `.gitignore` and must not be committed.
+Download the `.ups` from [v1.0.2](https://github.com/Pates2004/rhythm-heaven-touchless-buttons/releases/tag/v1.0.2).
+Use your own **clean, unmodified US Rhythm Heaven DS ROM**. Do not apply
+Touchless first. The patch already includes the changes needed for button play.
 
-Use only game files that you are legally entitled to use, and check the law in your
-country before applying patches or sharing a built image. This repository does not
-grant any rights to Nintendo, Rhythm Heaven, or third-party Touchless assets.
+1. Check that the input SHA-1 is `1a941fb6d518a0f74ade8a119bf632851c3d800a`
+   and its CRC32 is `13C65089`.
+2. In NUPS, choose **Apply an UPS patch to a file**, select a working copy
+   of the clean ROM, then the UPS file. Keep checksum validation enabled.
+   NUPS changes the selected file in place, so keep the original separate.
+3. Load the patched file from a cold boot. The expected output SHA-256 is
+   `bf5753e5148ba24764292a5728ef73bea09390f31301f36f1de47437e10ed004`.
+
+The UPS and the source build below produce the same game-only ROM. Do not
+apply the patch to an old Buttons build, an existing Touchless ROM, or a
+save state. Keep a backup of your battery save before upgrading.
 
 ## Build
 
-Python 3 and Keystone Engine are required by the builder:
+You need Python 3.12 and your own legally obtained **US Rhythm Heaven ROM
+already patched with Skelux's original Touchless mod**. The clean Nintendo ROM,
+other regions and other Touchless revisions are not accepted by this builder.
+The required input is identified by:
 
-```text
-python -m pip install keystone-engine
+| Input checksum | Value |
+| --- | --- |
+| SHA-1 | `0f48f2560f48aa0b341325b6a723fbb9455b183b` |
+| SHA-256 | `68a5813f9b7d1276e539cba2ec2542da76a19a7488d77e022078f34c872fe531` |
+
+Download and extract the source archive or clone the repository. In that
+directory, on Windows PowerShell:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe tools\build_touchless_buttons.py --touchless "C:\Games\Rhythm Heaven Touchless.nds"
 ```
 
-With an existing, legally obtained Touchless ROM:
+On systems with compatible dependency wheels, the equivalent is
+`python3.12 -m venv .venv`, followed by `.venv/bin/python` for the two Python
+commands. The build was verified with the pinned versions on Windows.
 
-```text
-python tools/build_touchless_buttons.py --touchless "Rhythm Heaven Touchless.nds"
+Open `out/Rhythm Heaven Touchless Buttons.nds` in your emulator. The builder
+never changes the input and refuses to overwrite an existing output. Use
+`--output` to choose another new path. For v1.0.2, the resulting SHA-256 is
+`bf5753e5148ba24764292a5728ef73bea09390f31301f36f1de47437e10ed004`.
+
+To check the ROM layout and confirm that the original non-title game assets
+are unchanged, run:
+
+```powershell
+.\.venv\Scripts\python.exe tools\test_rom_layout.py "out/Rhythm Heaven Touchless Buttons.nds" --touchless "C:\Games\Rhythm Heaven Touchless.nds" --check-pad-hook
 ```
 
-The builder verifies the known Touchless SHA-1 when applicable and prints the SHA-1
-of the generated image in `installfiles`. A clean USA ROM can be used only together with a legally
-obtained Touchless PPF passed through `--ppf`.
+## Scope and credits
 
-Load the image from `installfiles` directly when testing. The bundled DeSmuME
-and melonDS recent-file settings point there; an older image under
-`C:/Dsmume/Roms` and old savestates do not represent the current build.
-An older copy also exists directly under `C:/Dsmume`; open the `installfiles`
-ROM by its full path to avoid testing that copy by mistake.
+This is the game-only edition. The source archive contains the builder, tests
+and documentation. The separate UPS delta requires the matching US game.
+Neither includes a complete ROM, emulator, save data or screen-reader scripts.
+The builder reads the required original assets and text from your local input.
 
-## Controls
-
-See [KEYS_README.md](KEYS_README.md) for the complete control table and emulator
-mapping. In short: D-pad navigates menus, A confirms, B backs out, A/B/X/Y perform
-Touchless actions, Select skips available tutorials/dialogs, and L+R toggles the
-touchscreen lock.
-Ordinary in-game text advances with A, while A remains a Touchless action in
-interactive practice and gameplay. The lock also covers physical taps on
-introductory text.
-Game Select uses Up/Down within a five-game column and Left/Right between
-visible columns, automatically scrolling past the touchscreen slider. A visible
-locked game remains reachable and has its own audible cue; an active Perfect
-raises only its target game's cursor cue by one semitone. Menu navigation is
-bounded and follows each screen's layout rather than wrapping.
-Game tiles use the original game-touch cursor cue for D-pad navigation;
-physical touch still plays its normal contact and release cues. Extras and
-ordinary submenus use the save/pause cursor cue; game lists inside Medal Corner
-use the game cue. The short game cue still needs a listening check against the
-Game Select music. In the supplied DeSmuME configuration,
-keyboard Z is DS A (confirm) and keyboard A is DS X.
-
-## Verification
-
-The `tools` directory contains the DeSmuME-based input and menu tests used during
-development. Test ROMs and savestates are intentionally not included. The tests
-cover cold boot, title input, save creation, Game Select navigation, Touchless
-input parity, Select skipping, touch locking, and Perfect pitch feedback.
-
-The current ROM is a work in progress validated in muted DeSmuME, not a
-hardware-certified final release. Minigames now execute the original Touchless
-button and touch event rules, including the original D-pad actions; the
-former replacement that made both X and Y perform the same invented flick
-is no longer used during gameplay. `tools/test_touchless_gameplay_parity.py`
-compares the new ROM and the original Touchless input instructions from the
-same game states. Button-only cold boot, new-save onboarding, the title slide,
-completed-save menus, Game Select, results, Skip and L+R have separate tests.
-The title A+B shortcut plays the original slide success cue once, without the
-contact sounds made by holding the image during a physical slide; save
-confirmation and cancellation have UI cues, Game Select plays a confirmation
-cue when A opens a playable game's description, and L+R uses the same UI cue
-at different pitches. Save-menu and Game Select UI cues were verified through
-the sound bank and sequence-start path, not merely by logging API calls.
-The pause cursor now uses the save-slot cursor cue. A shared sound-call fix
-restores the original stack pitch for Game Select touch, game entry, practice
-effects, and opening pause. The Perfect cursor and touch-lock cues retain
-their deliberate one-semitone offsets. A byte comparison found all 1,762
-non-overlay game assets unchanged from Touchless, excluding the three title
-graphics edited for the A+B prompt. These checks were performed with muted
-audio. A 1,007-frame tutorial replay matched the original Touchless sound
-call in sound IDs, pitch calls and sampled DS channel registers; the previous
-release fails this comparison on practice B. The new build also passed an
-entry, A/B/X/Y input and pause-pitch check across all 50 games. These tests
-do not establish a successful scored note or substitute for listening to
-the tutorial piano.
-On the previous release, 50 game states yielded 550 matching button-input
-traces against Touchless. The current release has a fresh Built to Scale
-practice-state parity check and an independent 50-game entry/action/pause run.
-These checks do not prove successful
-rhythm judgments in every game or hardware compatibility. No complete
-button-only clear of all games has been verified. The lock has audio feedback
-but no on-screen status message.
-
-## Earlier action audit
-
-Before restoring the native handler, two emulator runs sampled all 50
-available campaign tiles at two moments per game. A/B center taps and holds,
-X/Y rightward flicks, physical
-touch drags/rubbing and all four D-pad directions were compared against idle.
-The local reports are `Workspace/game_action_audit_all.json`,
-`Workspace/game_pad_audit_all.json` and `Workspace/game_action_audit_summary.md`.
-They are not distributed with the source-only repository; the scripts in
-`tools` reproduce them from a compatible completed-save state.
-
-That superseded build generated full synthetic press/release input cycles for A/B
-tap/hold and X/Y flick. There were 108 visible button/touch matches, 38
-differences in flick cases, and 19 games with no visible response at the
-sampled moments. D-pad had no visible effect at those moments across the 50
-games. These observations do not identify every game's required action or
-prove a scored hit: some scenes were tutorials or transitions. In Crop
-Stomp, a physical rubbing motion changed the character animation where
-single and repeated button presses did not; all three tested score runs
-(idle, rubbing, repeated X) nevertheless produced the same Try Again result.
-Whether the animation is a successful judgment remains unknown.
-
-Rockers 2 provides a narrower positive check: after holding A, pressing R
-eight frames later moved the visible note indicator identically to holding
-the touchscreen and then pressing R. Select also skipped its tutorial just
-like physical touch. The scored bend, the remaining game-specific actions,
-bonus games and full clears still need direct validation before this ROM can
-be called fully button-playable.
-
-An action-reference matrix now pairs all 50 captured in-game description cards
-with the documented controls of their corresponding games. The reproducible
-scripts are `tools/capture_game_descriptions.py`,
-`tools/fetch_reference_controls.py` and `tools/build_game_action_matrix.py`;
-their local diagnostic outputs are in `Workspace`. Action references come from
-the individual [Rhythm Heaven Wiki](https://rhythmheaven.fandom.com/wiki/Rhythm_Heaven)
-game pages, not from scored emulator runs. Love Lizards and Love Lab require a
-slide, as do constituent segments of Remixes 3, 4 and 10. The restored
-control path uses the original Touchless mapping, rather than adding a new
-slide gesture. Whether those actions can all be completed with buttons still
-needs scored tests. Airboarder is reached outside the 50-tile grid and has
-not been gameplay-audited. All campaign games still need note-by-note scoring tests.
+The [MIT license](LICENSE) applies to this project's own contributions, not
+to the base game, its assets or Skelux's original mod. Credit to Skelux for
+Touchless, and to Nintendo and the original developers for Rhythm Heaven.
+This project is unofficial and not affiliated with Nintendo.

@@ -1,28 +1,13 @@
-# Game and emulator data. These files must never be committed.
-*.nds
-*.dsv
-*.duc
-*.dst
-*.sav
-*.ppf
-*.exe
-*.zip
-*.png
-*.log
-*.tmp
-*.pyc
+/out/
+/.venv/
 __pycache__/
-
-/Dsmume/
-/MelonDS/
-/research/
-/testdata/
-/save/
-/trash/
-/Workspace/
-/Forme/
-/installfiles/
-/.agents/
-
-# Local build output.
-Rhythm Heaven Touchless Buttons.nds
+*.nds
+*.ups
+*.ppf
+*.bps
+*.ips
+*.sav
+*.dsv
+*.dst
+*.SaveRAM
+*.State

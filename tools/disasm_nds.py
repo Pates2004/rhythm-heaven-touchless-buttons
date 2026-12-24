@@ -43,6 +43,47 @@ def added_arm9_autoload(rom: bytes) -> tuple[int, bytes]:
     return load_address, rom[code_start:code_start + length]
 
 
+def game_select_helper(rom: bytes) -> tuple[int, bytes]:
+    """Resolve both the legacy overlay helper and the ARM9-resident helper."""
+    base, data = overlay_data(rom, 18)
+    start = 0x0228F220
+    if not base <= start <= base + len(data) - 4:
+        raise ValueError('Game Select helper is missing')
+    instruction = struct.unpack_from('<I', data, start - base)[0]
+    if instruction >> 24 == 0xEA:
+        displacement = (instruction & 0xFFFFFF) << 2
+        if displacement & 0x02000000:
+            displacement -= 0x04000000
+        start += 8 + displacement
+        base, data = added_arm9_autoload(rom)
+        if not base <= start < base + len(data):
+            raise ValueError('Game Select veneer targets outside ARM9 extension')
+        from game_select_short_back import MAGIC, short_back_info
+        if MAGIC in data:
+            end = short_back_info(data)['state']
+            if not start < end <= base + len(data):
+                raise ValueError('Invalid Game Select sampler boundary')
+            return start, data[start - base:end - base]
+    return start, data[start - base:]
+
+
+def game_select_state_addresses(rom: bytes) -> tuple[int, int]:
+    """Return persistent focus and cursor-audio state from the helper literals."""
+    _, code = game_select_helper(rom)
+    marker = struct.pack('<II', 0x0203812C, 0x0228F208)
+    if code.count(marker) != 1:
+        raise ValueError('Expected one Game Select state literal block')
+    offset = code.index(marker) + len(marker)
+    persistent, audio, vtable, profile = struct.unpack_from('<4I', code, offset)
+    if (vtable, profile) != (0x0228D3E0, 0x0228F204):
+        raise ValueError('Invalid Game Select state literal block')
+    base, extension = added_arm9_autoload(rom)
+    if not (base <= persistent <= base + len(extension) - 8
+            and base <= audio <= base + len(extension) - 4):
+        raise ValueError('Game Select state is outside ARM9 extension')
+    return persistent, audio
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("rom", type=Path)

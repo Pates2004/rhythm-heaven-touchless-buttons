@@ -9,13 +9,10 @@ from keystone import KS_ARCH_ARM, KS_MODE_ARM, KS_MODE_LITTLE_ENDIAN, Ks
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CLEAN_ROM = ROOT / "Rhythm Heaven (USA).nds"
-TOUCHLESS_ROM = ROOT / "Rhythm Heaven Touchless.nds"
-PPF_PATCH = ROOT / "research" / "rhtl_patch" / "ROM Patch" / "RHTL_GPSI.ppf"
-OUT_ROM = ROOT / "installfiles" / "Rhythm Heaven Touchless Buttons.nds"
+OUT_ROM = ROOT / "out" / "Rhythm Heaven Touchless Buttons.nds"
 
-CLEAN_SHA1 = "1a941fb6d518a0f74ade8a119bf632851c3d800a"
 TOUCHLESS_SHA1 = "0f48f2560f48aa0b341325b6a723fbb9455b183b"
+TOUCHLESS_SHA256 = "68a5813f9b7d1276e539cba2ec2542da76a19a7488d77e022078f34c872fe531"
 ARM9_ROM_OFFSET = 0x4000
 ARM9_RAM_BASE = 0x02000000
 OV0_ROM_OFFSET = 0x59200
@@ -131,6 +128,14 @@ def relocate_overlay_with_code(
         int.from_bytes(rom[offset + 4 : offset + 8], "little")
         for offset in range(fat_offset, fat_offset + fat_size, 8)
     )
+    # ARM9 installation can move overlay tables beyond the last FAT payload.
+    # These executable/metadata regions are occupied even though FAT omits them.
+    for start_field, size_field in ((0x20, 0x2C), (0x30, 0x3C),
+                                   (0x40, 0x44), (0x48, 0x4C),
+                                   (0x50, 0x54), (0x58, 0x5C)):
+        region_start = int.from_bytes(rom[start_field:start_field + 4], 'little')
+        region_size = int.from_bytes(rom[size_field:size_field + 4], 'little')
+        used_end = max(used_end, region_start + region_size)
     new_start = (used_end + 0x1FF) & ~0x1FF
     new_data = bytes(rom[file_start:file_end]) + bytes(bss_size) + code
     new_end = new_start + len(new_data)
@@ -324,6 +329,12 @@ def replace_nitrofs_file(
         struct.unpack_from("<I", rom, offset + 4)[0]
         for offset in range(fat_offset, fat_offset + fat_size, 8)
     )
+    for start_field, size_field in ((0x20, 0x2C), (0x30, 0x3C),
+                                   (0x40, 0x44), (0x48, 0x4C),
+                                   (0x50, 0x54), (0x58, 0x5C)):
+        region_start = struct.unpack_from('<I', rom, start_field)[0]
+        region_size = struct.unpack_from('<I', rom, size_field)[0]
+        used_end = max(used_end, region_start + region_size)
     new_start = (used_end + 0x1FF) & ~0x1FF
     new_end = new_start + len(replacement)
     if new_end > len(rom):
@@ -387,7 +398,7 @@ def apply_title_prompt_patch(rom: bytearray) -> None:
             pixel_y = 7 - pixel_y
         return tile_pixel(entry & 0x3FF, pixel_x, pixel_y)
 
-    banner_width, banner_height = 48, 8
+    banner_width, banner_height = 96, 24
     banner: list[list[int | None]] = [
         [None] * banner_width for _ in range(banner_height)
     ]
@@ -427,30 +438,37 @@ def apply_title_prompt_patch(rom: bytearray) -> None:
         "I": ("111", "010", "010", "010", "111"),
         "L": ("100", "100", "100", "100", "111"),
         "O": ("010", "101", "101", "101", "010"),
+        "P": ("110", "101", "110", "100", "100"),
         "R": ("110", "101", "110", "101", "101"),
         "S": ("011", "100", "010", "001", "110"),
+        "F": ("111", "100", "110", "100", "100"),
+        "T": ("111", "010", "010", "010", "010"),
+        "X": ("101", "101", "010", "101", "101"),
+        "Y": ("101", "101", "010", "010", "010"),
+        ":": ("000", "010", "000", "010", "000"),
         "+": ("010", "010", "111", "010", "010"),
         " ": ("000",) * 5,
     }
-    label = "A+B OR SLIDE"
-    scale = 1
-    spacing = 1
-    label_width = sum(len(glyphs[character][0]) * scale for character in label)
-    label_width += spacing * (len(label) - 1)
-    text_x = (banner_width - label_width) // 2
-    text_y = 1
-    for character in label:
-        glyph = glyphs[character]
-        for glyph_y, row in enumerate(glyph):
-            for glyph_x, value in enumerate(row):
-                if value != "1":
-                    continue
-                for offset_y in range(scale):
-                    for offset_x in range(scale):
-                        banner[text_y + glyph_y * scale + offset_y][
-                            text_x + glyph_x * scale + offset_x
-                        ] = 12
-        text_x += len(glyph[0]) * scale + spacing
+    scale, spacing = 2, 2
+    for line, label in enumerate(("PRESS A+B", "OR SLIDE")):
+        label_width = sum(len(glyphs[character][0]) * scale for character in label)
+        label_width += spacing * (len(label) - 1)
+        if label_width > banner_width:
+            raise ValueError("Title instruction does not fit")
+        text_x = (banner_width - label_width) // 2
+        text_y = 1 + line * 12
+        for character in label:
+            glyph = glyphs[character]
+            for glyph_y, row in enumerate(glyph):
+                for glyph_x, value in enumerate(row):
+                    if value != "1":
+                        continue
+                    for offset_y in range(scale):
+                        for offset_x in range(scale):
+                            banner[text_y + glyph_y * scale + offset_y][
+                                text_x + glyph_x * scale + offset_x
+                            ] = 12
+            text_x += len(glyph[0]) * scale + spacing
 
     rotated: list[list[int | None]] = [
         [None] * banner_height for _ in range(banner_width)
@@ -459,8 +477,13 @@ def apply_title_prompt_patch(rom: bytearray) -> None:
         for x in range(banner_width):
             rotated[x][banner_height - 1 - y] = banner[y][x]
 
-    destination_x, destination_y = 176, 72
-    first_tile = 6
+    destination_x, destination_y = 176, 48
+    first_tile = 128
+    required_tiles = banner_width * banner_height // 64
+    used_tiles = {value & 0x3FF for (value,) in struct.iter_unpack(
+        '<H', screen[screen_data_offset:screen_data_offset + 32*32*2])}
+    if used_tiles.intersection(range(first_tile, first_tile + required_tiles)):
+        raise ValueError("Title instruction would overwrite a referenced tile")
     next_tile = first_tile
     for tile_y in range(banner_width // 8):
         for tile_x in range(banner_height // 8):
@@ -487,6 +510,31 @@ def apply_title_prompt_patch(rom: bytearray) -> None:
             struct.pack_into("<H", screen, map_offset, next_tile)
             next_tile += 1
 
+    # A separate, source-owned caption leaves the native handedness callout.
+    lefty_width, lefty_height = 96, 16
+    lefty = [[11] * lefty_width for _ in range(lefty_height)]
+    label = 'X: LEFTY'
+    left = (lefty_width - (len(label)*8-2))//2
+    for column, char in enumerate(label):
+        for gy, row in enumerate(glyphs[char]):
+            for gx, bit in enumerate(row):
+                if bit == '1':
+                    for dy in range(2):
+                        for dx in range(2):
+                            lefty[3+gy*2+dy][left+column*8+gx*2+dx] = 12
+    lefty_first, lefty_x, lefty_y = next_tile, 16, 48
+    if used_tiles.intersection(range(lefty_first, lefty_first+24)):
+        raise ValueError('Title handedness caption would overwrite a referenced tile')
+    for ty in range(12):
+        for tx in range(2):
+            pixels = [lefty[lefty_height-1-tx*8-px][ty*8+py]
+                      for py in range(8) for px in range(8)]
+            tile_data[next_tile*32:(next_tile+1)*32] = bytes(
+                pixels[i] | pixels[i+1] << 4 for i in range(0, 64, 2))
+            map_offset = screen_data_offset+((lefty_y//8+ty)*32+lefty_x//8+tx)*2
+            struct.pack_into('<H', screen, map_offset, next_tile)
+            next_tile += 1
+
     graphics[
         graphics_data_offset : graphics_data_offset + graphics_data_size
     ] = tile_data
@@ -505,41 +553,9 @@ def apply_title_prompt_patch(rom: bytearray) -> None:
         raise ValueError("Title NCGR compression verification failed")
     if lz10_decompress(compressed_screen) != screen:
         raise ValueError("Title NSCR compression verification failed")
-    _, next_file_start, _ = nitrofs_file_info(
-        rom, "grapharc/title/title_bg_M.NSCR_LZ"
-    )
-    new_screen_end = screen_start + len(compressed_screen)
-    if (
-        graphics_start + len(compressed_graphics) > palette_start
-        or new_screen_end > next_file_start
-    ):
-        raise ValueError("Modified title assets do not fit their original block")
-
-    rom[graphics_start:palette_start] = bytes(palette_start - graphics_start)
-    rom[
-        graphics_start : graphics_start + len(compressed_graphics)
-    ] = compressed_graphics
-    rom[palette_start:palette_end] = palette
-    rom[screen_start:next_file_start] = bytes(next_file_start - screen_start)
-    rom[screen_start:new_screen_end] = compressed_screen
-    fat_offset = struct.unpack_from("<I", rom, 0x48)[0]
-    struct.pack_into(
-        "<II",
-        rom,
-        fat_offset + graphics_id * 8,
-        graphics_start,
-        graphics_start + len(compressed_graphics),
-    )
-    struct.pack_into(
-        "<II",
-        rom,
-        fat_offset + palette_id * 8,
-        palette_start,
-        palette_end,
-    )
-    struct.pack_into(
-        "<II", rom, fat_offset + screen_id * 8, screen_start, new_screen_end
-    )
+    replace_nitrofs_file(rom, graphics_name, compressed_graphics)
+    replace_nitrofs_file(rom, screen_name, compressed_screen)
+    replace_nitrofs_file(rom, palette_name, palette)
     rom[0x15E:0x160] = crc16(rom[:0x15E]).to_bytes(2, "little")
 
 
@@ -652,48 +668,6 @@ def route_ui_sound_calls(address: int, code: bytes, ui_sound_address: int) -> by
                 site, f'bl 0x{ui_sound_address:08x}'
             )
     return bytes(patched)
-
-
-def apply_ppf3(rom: bytearray, patch: bytes) -> int:
-    if patch[:5] != b"PPF30":
-        raise ValueError("Expected a PPF3.0 patch")
-
-    changed = 0
-    for offset, data in iter_ppf3_records(patch):
-        rom[offset : offset + len(data)] = data
-        changed += len(data)
-
-    return changed
-
-
-def iter_ppf3_records(patch: bytes):
-    if patch[:5] != b"PPF30":
-        raise ValueError("Expected a PPF3.0 patch")
-
-    pos = 0x3C
-    while pos < len(patch):
-        if pos + 9 > len(patch):
-            raise ValueError(f"Truncated PPF record at 0x{pos:x}")
-
-        offset = int.from_bytes(patch[pos : pos + 8], "little")
-        pos += 8
-        size = patch[pos]
-        pos += 1
-        data = patch[pos : pos + size]
-        pos += size
-
-        if len(data) != size:
-            raise ValueError(f"Truncated PPF payload at 0x{pos:x}")
-        yield offset, data
-
-
-def verify_ppf3_applied(rom: bytes, patch: bytes) -> int:
-    matched = 0
-    for offset, data in iter_ppf3_records(patch):
-        if rom[offset : offset + len(data)] != data:
-            raise ValueError(f"Touchless PPF record is not applied at 0x{offset:x}")
-        matched += len(data)
-    return matched
 
 
 def apply_button_menu_patch(rom: bytearray) -> None:
@@ -871,8 +845,8 @@ def apply_button_menu_patch(rom: bytearray) -> None:
     branch_to_pad_code_fallback = assemble(0x0200F85C, "b 0x02038208")
     write_arm9(rom, 0x0200F85C, branch_to_pad_code_fallback)
 
-    branch_to_pad_event_fallback = assemble(0x0200F884, "bne 0x02038214")
-    write_arm9(rom, 0x0200F884, branch_to_pad_event_fallback)
+    # Keep the native early return for pad events. Redirecting it stalls
+    # Remix 1 on D-pad input; menu navigation reads key state separately.
 
     pad_input_fallback = assemble(
         0x02038208,
@@ -901,7 +875,6 @@ def apply_button_menu_patch(rom: bytearray) -> None:
 
         ldrh r0, [r1, #6]
         ands r0, r0, #0xf0
-        moveq r0, #0
         bxeq lr
 
     dpad_found:
@@ -919,8 +892,10 @@ def apply_button_menu_patch(rom: bytearray) -> None:
         .word 0x02053610
         """,
     )
-    if len(pad_input_fallback) > 0x80:
-        raise ValueError(f"pad input fallback hook too large: {len(pad_input_fallback)}")
+    if len(pad_input_fallback) > 0x64:
+        raise ValueError(
+            f"pad input fallback overlaps touch-lock sound: {len(pad_input_fallback)}"
+        )
     write_arm9(rom, 0x02038208, pad_input_fallback)
 
     # The touch reader is a leaf routine: keep its LR when branching to sound.
@@ -930,7 +905,7 @@ def apply_button_menu_patch(rom: bytearray) -> None:
         push {r0, r1, r2, r3, r12, lr}
         str r12, [r2]
         mov r0, #0
-        mov r1, #0x23
+        mov r1, #0x3b
         nop
         bl 0x0200c320
         pop {r0, r1, r2, r3, r12, lr}
@@ -1326,20 +1301,46 @@ def apply_button_menu_patch(rom: bytearray) -> None:
     write_ov46(rom, 0x022888F4, restore_save_menu_release)
 
 
-def apply_game_select_patch(rom: bytearray) -> None:
-    helper_address = 0x0228F220
+def game_select_row_coordinates(address: int) -> bytes:
+    return assemble(address, '''
+        push {r1, r2}
+        mrs r2, cpsr
+        sub r0, r1, #6
+        cmp r0, #4
+        rsbls r1, r1, #10
+        mov r0, #43
+        mul r0, r1, r0
+        add r0, r0, #20
+        msr cpsr_f, r2
+        pop {r1, r2}
+        bx lr
+    ''')
+
+
+def apply_game_select_patch(rom: bytearray, helper_address: int) -> bytes:
+    # Keep native identities. Presentation flattens rows 6..10 and moves Extras.
+    # Byte tables must follow executable code or Keystone can shift absolute BLs.
     helper = assemble(
         helper_address,
         """
         push {r3, r4, r5, lr}
         push {r6, r7, r8, r9}
+        bl 0x023fff00
         mov r4, r0
+        bl 0x023fff04
 
         ldr r1, action_mask
         ldr r2, [r1]
         bic r2, r2, #0x10000
         orr r2, r2, #0x6000
         str r2, [r1]
+
+        ldr r0, [r4, #0xfcc]
+        cmp r0, #0
+        bne done
+        ldr r0, [r4, #0xfd8]
+        cmp r0, #0
+        bne done
 
         ldr r5, cursor_state
         ldr r6, [r5, #12]
@@ -1356,6 +1357,22 @@ def apply_game_select_patch(rom: bytearray) -> None:
         b return_from_update
 
     update_ready:
+        ldr r5, cursor_state
+        ldr r0, [r5, #8]
+        cmp r0, #0
+        beq update_unlatched
+        ldr r0, key_state
+        ldrh r0, [r0, #2]
+        tst r0, #2
+        beq done
+        add r0, r4, #0x1000
+        ldr r0, [r0, #0x18c]
+        cmp r0, #1
+        bne done
+        mov r0, #0
+        str r0, [r5, #8]
+
+    update_unlatched:
         add r0, r4, #0x1000
         ldr r0, [r0, #0x18c]
         cmp r0, #1
@@ -1406,12 +1423,53 @@ def apply_game_select_patch(rom: bytearray) -> None:
         str r0, [r5, #12]
 
     find_first:
-        add r6, r4, #0xb00
-        add r6, r6, #0xe8
-        mov r8, #0
+        ldr r0, persistent_cursor
+        ldr r1, [r0, #4]
+        cmp r1, #1
+        bne first_default
+        ldr r8, [r0]
+        cmp r8, #0x37
+        bhs first_default
+        cmp r8, #0x19
+        blt restore_tile
+        cmp r8, #0x1d
+        bge restore_tile
+        add r0, r4, #0xf00
+        sub r1, r8, #0x17
+        ldr r7, [r0, r1, lsl #2]
+        cmp r7, #0
+        bne restore_side_focus
+        b first_default
+
+    restore_tile:
+        bl visible_tile
+        cmp r0, #0
+        beq first_default
+        str r7, [r5]
+        str r8, [r5, #4]
+        mov r9, r7
+        mov r0, r7
+        mov r1, #1
+        bl 0x02288e7c
+        bl frame_tile
+        b have_cursor
+
+    restore_side_focus:
+        str r7, [r5]
+        str r8, [r5, #4]
+        mov r9, r7
+        bl show_side_cursor
+        b have_cursor
+
+    first_default:
+        mov r6, #0
 
     first_loop:
-        ldr r7, [r6, r8, lsl #2]
+        ldr r0, first_tiles_pointer
+        ldrb r8, [r0, r6]
+        add r0, r4, #0xb00
+        add r0, r0, #0xe8
+        ldr r7, [r0, r8, lsl #2]
         cmp r7, #0
         beq first_next
         ldr r2, [r7]
@@ -1427,18 +1485,23 @@ def apply_game_select_patch(rom: bytearray) -> None:
         bne first_found
 
     first_next:
-        add r8, r8, #1
-        cmp r8, #0x37
+        add r6, r6, #1
+        cmp r6, #50
         blt first_loop
         b done
 
     first_found:
         str r7, [r5]
         str r8, [r5, #4]
+        ldr r0, persistent_cursor
+        str r8, [r0]
+        mov r1, #1
+        str r1, [r0, #4]
         mov r9, r7
         mov r0, r7
         mov r1, #1
         bl 0x02288e7c
+        bl frame_tile
 
     have_cursor:
         adr r0, pending_direction
@@ -1449,6 +1512,9 @@ def apply_game_select_patch(rom: bytearray) -> None:
         str r2, [r0]
         mov r0, r1
         b navigate
+
+    pending_direction:
+        .word 0
 
     read_direction:
         ldr r0, key_state
@@ -1492,10 +1558,12 @@ def apply_game_select_patch(rom: bytearray) -> None:
     horizontal_tile:
         ldr r2, [r9, #0xa0]
         cmp r2, #5
-        subgt r2, r2, #1
+        rsbgt r2, r2, #10
         ldr r6, [r9, #0x9c]
         cmp r8, #0x1e
         addge r6, r6, #5
+        ldr r12, native_columns_pointer
+        ldrb r6, [r12, r6]
 
     horizontal_next:
         add r6, r6, r5
@@ -1508,10 +1576,14 @@ def apply_game_select_patch(rom: bytearray) -> None:
         mov r3, r2
 
     horizontal_row:
-        add r8, r3, r3, lsl #2
-        add r8, r8, r6
-        cmp r6, #5
+        ldr r12, campaign_columns_pointer
+        ldrb r8, [r12, r6]
+        mov r12, r3
+        cmp r8, #5
+        rsbge r12, r3, #4
         addge r8, r8, #25
+        add r12, r12, r12, lsl #2
+        add r8, r8, r12
         bl visible_tile
         cmp r0, #0
         bne set_cursor
@@ -1549,8 +1621,8 @@ def apply_game_select_patch(rom: bytearray) -> None:
 
     up_tile:
         cmp r8, #0x1e
-        movlt r6, #0
-        movge r6, #0x1e
+        bge lower_up
+        mov r6, #0
     up_next:
         sub r8, r8, #5
         cmp r8, r6
@@ -1558,6 +1630,15 @@ def apply_game_select_patch(rom: bytearray) -> None:
         bl visible_tile
         cmp r0, #0
         beq up_next
+        b set_cursor
+
+    lower_up:
+        add r8, r8, #5
+        cmp r8, #0x37
+        bge done
+        bl visible_tile
+        cmp r0, #0
+        beq lower_up
         b set_cursor
 
     move_down:
@@ -1572,8 +1653,8 @@ def apply_game_select_patch(rom: bytearray) -> None:
 
     down_tile:
         cmp r8, #0x1e
-        movlt r6, #0x19
-        movge r6, #0x37
+        bge lower_down
+        mov r6, #0x19
     down_next:
         add r8, r8, #5
         cmp r8, r6
@@ -1581,6 +1662,15 @@ def apply_game_select_patch(rom: bytearray) -> None:
         bl visible_tile
         cmp r0, #0
         beq down_next
+        b set_cursor
+
+    lower_down:
+        sub r8, r8, #5
+        cmp r8, #0x1e
+        blt done
+        bl visible_tile
+        cmp r0, #0
+        beq lower_down
         b set_cursor
 
     navigation_side:
@@ -1616,22 +1706,15 @@ def apply_game_select_patch(rom: bytearray) -> None:
         ldr r5, cursor_state
         str r7, [r5]
         str r8, [r5, #4]
+        ldr r0, persistent_cursor
+        str r8, [r0]
+        mov r1, #1
+        str r1, [r0, #4]
         cmp r8, #0x19
         blt set_tile_cursor
         cmp r8, #0x1d
         bge set_tile_cursor
-        ldr r3, game_state
-        ldr r3, [r3]
-        mov r0, #1
-        strh r0, [r3, #0xa6]
-        mov r0, #4
-        strh r0, [r3, #0xa8]
-        mov r0, r4
-        mov r1, #0
-        mov r2, #0x2b
-        bl 0x0228b00c
-        mov r0, r7
-        bl 0x02287f78
+        bl show_side_cursor
         b done
 
     set_tile_cursor:
@@ -1639,34 +1722,7 @@ def apply_game_select_patch(rom: bytearray) -> None:
         mov r1, #1
         bl 0x02288e7c
 
-        ldr r0, [r7, #0x9c]
-        cmp r0, #0
-        moveq r1, #2
-        mvneq r2, #0x3f
-        beq store_view_column
-        cmp r0, #4
-        moveq r1, #0
-        moveq r2, #0x40
-        movne r1, #1
-        movne r2, #0
-
-    store_view_column:
-        ldr r3, game_state
-        ldr r3, [r3]
-        strh r1, [r3, #0xa6]
-        ldr r0, [r7, #0xa0]
-        cmp r0, #5
-        movle r0, #0
-        subgt r0, r0, #5
-        rsb r1, r0, #5
-        strh r1, [r3, #0xa8]
-        mov r1, #0x2b
-        mul r1, r0, r1
-        mov r0, r4
-        mov r3, r2
-        mov r2, r1
-        mov r1, r3
-        bl 0x0228b00c
+        bl frame_tile
 
         mov r0, r7
         mov r1, r4
@@ -1684,12 +1740,23 @@ def apply_game_select_patch(rom: bytearray) -> None:
         blt accept_tile
         cmp r8, #0x1d
         bge accept_tile
+        ldr r0, [r9, #8]
+        cmp r0, #0
+        beq locked_side_accept
         mov r0, #0
         str r0, [r9, #0x64]
         mov r0, r9
         bl 0x02287cf4
         ldr r5, cursor_state
         str r9, [r5, #12]
+        mov r0, #1
+        str r0, [r5, #8]
+        b done
+
+    locked_side_accept:
+        mov r0, #0
+        mov r1, #0x29
+        bl 0x0200c320
         b done
 
     accept_tile:
@@ -1697,23 +1764,30 @@ def apply_game_select_patch(rom: bytearray) -> None:
         bl is_playable
         cmp r0, #0
         beq locked_accept
+        mov r2, #0x35
+        bl play_tile_touch_sound
         mov r0, r9
         mov r1, #0
         bl 0x022888d0
-        mov r0, #0
-        mov r1, #0x24
-        bl 0x0200c320
+        mov r2, #0x36
+        bl play_tile_touch_sound
         b done
 
     locked_accept:
         mov r0, #0
-        mov r1, #0x36
+        mov r1, #0x35
         bl 0x0200c320
         b done
 
     selected_description:
+        mov r0, r4
+        bl 0x023fff08
+        cmp r0, #0
+        movne r0, #2
+        bne description_input
         ldr r0, key_state
         ldrh r0, [r0, #2]
+    description_input:
         and r1, r0, #3
         cmp r1, #3
         beq done
@@ -1746,6 +1820,17 @@ def apply_game_select_patch(rom: bytearray) -> None:
         bne selected_next
         tst r8, #1
         beq cancel_description
+        mov r0, r7
+        bl is_unlocked
+        cmp r0, #0
+        beq locked_accept
+        ldr r1, persistent_cursor
+        rsb r0, r3, #0x37
+        str r0, [r1]
+        mov r0, #1
+        str r0, [r1, #4]
+        ldr r5, cursor_state
+        str r0, [r5, #8]
         sub r0, r7, #0x94
         mov r1, #0
         str r1, [r0, #0x64]
@@ -1763,19 +1848,63 @@ def apply_game_select_patch(rom: bytearray) -> None:
     description_direction:
         ands r1, r0, #0xf0
         beq done
-        adr r2, pending_direction
+        ldr r2, pending_direction_pointer
         str r1, [r2]
+        add r0, r4, #0x1000
+        ldr r5, [r0, #0x190]
+        ldr r6, [r0, #0x194]
+        add r9, r4, #0xb00
+        add r9, r9, #0xe8
+        mov r3, #0x37
+    description_focus_search:
+        ldr r7, [r9], #4
+        cmp r7, #0
+        beq description_focus_next
+        ldr r0, [r7]
+        ldr r1, tile_vtable
+        cmp r0, r1
+        bne description_focus_next
+        ldr r0, [r7, #0x9c]
+        cmp r0, r5
+        bne description_focus_next
+        ldr r0, [r7, #0xa0]
+        cmp r0, r6
+        bne description_focus_next
+        ldr r0, [r7, #0x94]
+        cmp r0, #2
+        bne description_focus_next
+        bl sync_description_cursor
+        b description_focus_done
+    description_focus_next:
+        subs r3, r3, #1
+        bne description_focus_search
+    description_focus_done:
         mov r0, r4
         bl 0x0228aea0
         b done
 
+    sync_description_cursor:
+        ldr r0, cursor_state
+        str r7, [r0]
+        rsb r3, r3, #0x37
+        str r3, [r0, #4]
+        ldr r0, persistent_cursor
+        str r3, [r0]
+        mov r1, #1
+        str r1, [r0, #4]
+        bx lr
+
     cancel_description:
-        adr r0, pending_direction
+        bl sync_description_cursor
+        ldr r0, pending_direction_pointer
         mov r1, #0
         str r1, [r0]
         mov r0, r4
         bl 0x0228aea0
         b done
+
+    pending_direction_pointer:
+        .word pending_direction
 
     selected_mode:
         ldr r0, key_state
@@ -1792,6 +1921,13 @@ def apply_game_select_patch(rom: bytearray) -> None:
         b done
 
     confirm_selected:
+        mov r0, r9
+        bl is_playable
+        cmp r0, #0
+        beq locked_accept
+        ldr r5, cursor_state
+        mov r12, #1
+        str r12, [r5, #8]
         sub r0, r9, #0x94
         bl 0x02287fec
         b return_from_update
@@ -1808,7 +1944,45 @@ def apply_game_select_patch(rom: bytearray) -> None:
         pop {r6, r7, r8, r9}
         pop {r3, r4, r5, pc}
 
+    show_side_cursor:
+        push {r3, lr}
+        mov r0, #3
+        mvn r1, #127
+        ldr r3, game_state
+        ldr r3, [r3]
+        strh r0, [r3, #0xa6]
+        mov r0, #5
+        strh r0, [r3, #0xa8]
+        mov r0, r4
+        mov r2, #0
+        bl 0x0228b00c
+        mov r0, r7
+        bl 0x02287f78
+        pop {r3, pc}
+
+    frame_tile:
+        push {r0, r1, r2, r3, lr}
+        ldr r1, [r7, #0x50]
+        sub r1, r1, #96
+        cmn r1, #64
+        mvnlt r1, #63
+        mov r2, r1, asr #6
+        rsb r2, r2, #1
+        ldr r3, game_state
+        ldr r3, [r3]
+        strh r2, [r3, #0xa6]
+        mov r2, #5
+        strh r2, [r3, #0xa8]
+        mov r2, #0
+        mov r0, r4
+        bl 0x0228b00c
+        pop {r0, r1, r2, r3, pc}
+
     visible_tile:
+        cmp r8, #0
+        blt tile_unavailable
+        cmp r8, #0x37
+        bge tile_unavailable
         add r0, r4, #0xb00
         add r0, r0, #0xe8
         ldr r7, [r0, r8, lsl #2]
@@ -1829,8 +2003,35 @@ def apply_game_select_patch(rom: bytearray) -> None:
         bx lr
 
     is_playable:
-        ldr r0, [r0, #8]
-        bx lr
+        ldr r1, [r0, #8]
+        cmp r1, #0
+        moveq r0, #0
+        bxeq lr
+
+    is_unlocked:
+        push {r4, lr}
+        mov r4, r0
+        ldr r0, game_state
+        ldr r0, [r0]
+        ldr r1, [r4, #0x9c]
+        ldr r2, [r4, #0xa0]
+        bl 0x020153e4
+        cmp r0, #2
+        movlo r0, #0
+        movhs r0, #1
+    not_playable:
+        pop {r4, pc}
+
+    play_tile_touch_sound:
+        push {lr}
+        sub sp, sp, #4
+        mov r1, #0
+        str r1, [sp]
+        mov r0, r4
+        mov r3, #0x7f
+        bl 0x02283070
+        add sp, sp, #4
+        pop {pc}
 
     play_cursor_sound:
         push {r4, r5, r6, lr}
@@ -1847,14 +2048,10 @@ def apply_game_select_patch(rom: bytearray) -> None:
         ldr r0, audio_address_high
         cmp r5, r0
         bhs cursor_sound_done
-        ldr r0, [r4, #8]
+        mov r0, r4
+        bl is_playable
         cmp r0, #0
-        bne check_perfect
-        mov r0, r5
-        ldr r1, [r5, #0x1c]
-        sub r1, r1, #0x40
-        bl 0x0200c4d0
-        b cursor_sound_done
+        beq cursor_sound_done
 
     check_perfect:
         ldr r0, game_state
@@ -1866,7 +2063,7 @@ def apply_game_select_patch(rom: bytearray) -> None:
         beq cursor_sound_done
         mov r0, r5
         ldr r1, [r5, #0x1c]
-        add r1, r1, #0x40
+        add r1, r1, #0x80
         bl 0x0200c4d0
 
     cursor_sound_done:
@@ -1878,10 +2075,10 @@ def apply_game_select_patch(rom: bytearray) -> None:
         .word 0x0203812c
     cursor_state:
         .word 0x0228f208
+    persistent_cursor:
+        .word 0x03579bdf
     cursor_sound_flag:
         .word 0x0228f218
-    pending_direction:
-        .word 0
     tile_vtable:
         .word 0x0228d3e0
     game_state:
@@ -1890,21 +2087,376 @@ def apply_game_select_patch(rom: bytearray) -> None:
         .word 0x02000000
     audio_address_high:
         .word 0x02400000
+    campaign_columns_pointer:
+        .word campaign_columns
+    native_columns_pointer:
+        .word native_columns
+    first_tiles_pointer:
+        .word first_tiles
+    campaign_columns:
+        .byte 2, 1, 3, 7, 6, 8, 0, 4, 5, 9, 0, 0
+    native_columns:
+        .byte 6, 1, 0, 2, 7, 8, 4, 3, 5, 9, 0, 0
+    first_tiles:
+        .byte 22, 17, 12, 7, 2, 21, 16, 11, 6, 1
+        .byte 23, 18, 13, 8, 3, 32, 37, 42, 47, 52
+        .byte 31, 36, 41, 46, 51, 33, 38, 43, 48, 53
+        .byte 20, 15, 10, 5, 0, 24, 19, 14, 9, 4
+        .byte 30, 35, 40, 45, 50, 34, 39, 44, 49, 54, 0, 0
         """,
     )
 
-    expected_address = relocate_overlay_with_code(rom, 18, helper)
-    if expected_address != helper_address:
+    notice_input_address = helper_address + len(helper)
+    notice_input = assemble(
+        notice_input_address,
+        '''
+        ldr r12, action_mask
+        ldr r12, [r12]
+        tst r12, #0x8000
+        bne notice_button
+        ldrh r1, [r1, #4]
+        cmp r1, #0
+        bne notice_accepted
+
+    notice_button:
+        ldr r1, key_state
+        ldrh r1, [r1, #2]
+        and r1, r1, #3
+        cmp r1, #1
+        moveq r1, #1
+        movne r1, #0
+        beq notice_accepted
+        bx lr
+
+    notice_accepted:
+        push {r0, r1, r2, r3, r12, lr}
+        mov r0, #0
+        mov r1, #0x23
+        bl 0x0200c320
+        pop {r0, r1, r2, r3, r12, pc}
+
+    key_state:
+        .word 0x02053610
+    action_mask:
+        .word 0x0203812c
+        ''',
+    )
+    row_address = notice_input_address + len(notice_input)
+    row_code = game_select_row_coordinates(row_address)
+    # Outgoing save-menu Tickflow still executes above 0x0228fbbc while the
+    # next overlay loads. Keep only a veneer here; helpers live in ARM9 RAM.
+    veneer_address = 0x0228F220
+    expected_address = relocate_overlay_with_code(
+        rom, 18, assemble(veneer_address, f'b 0x{helper_address:08x}'))
+    if expected_address != veneer_address:
         raise ValueError(
             f"Unexpected overlay 18 helper address: 0x{expected_address:08x}"
         )
-    game_select_update_hook = assemble(0x0228ACAC, f"b 0x{helper_address:08x}")
+    game_select_update_hook = assemble(0x0228ACAC, f"b 0x{veneer_address:08x}")
     write_overlay(rom, 18, 0x0228ACAC, game_select_update_hook)
+    # Change presentation coordinates, never native progression/Perfect IDs.
+    write_overlay(rom, 18, 0x0228A9B4, assemble(0x0228A9B4, f'b 0x{row_address:08x}'))
+    # A single accepted input starts the native close animation and cue.
+    write_overlay(
+        rom, 18, 0x02287904,
+        assemble(0x02287904, f'bl 0x{notice_input_address:08x}'),
+    )
+    write_overlay(
+        rom, 18, 0x02287BB0,
+        assemble(0x02287BB0, f'bl 0x{notice_input_address:08x}'),
+    )
+    from game_select_layout import apply_layout_hooks
+    layout_code = apply_layout_hooks(
+        rom, row_address + len(row_code), assemble, write_overlay, row_address)
+    return helper + notice_input + row_code + layout_code
+
+
+def apply_onboarding_input_patch(rom: bytearray) -> None:
+    _, ram_address, ram_size, bss_size, file_start, _ = overlay_info(rom, 15)
+    update = 0x02288530
+    offset = file_start + update - ram_address
+    if bytes(rom[offset:offset + 4]) != (0xE92D4010).to_bytes(4, 'little'):
+        raise ValueError('Unexpected mandatory-practice update instruction')
+    helper_address = ram_address + ram_size + bss_size
+    # Save creation uses synthetic input. The native frog/car scene must
+    # hand control back to Touchless without changing the touch-lock flag.
+    helper = assemble(
+        helper_address,
+        f'''
+        push {{r1, r2}}
+        ldr r1, control_state
+        ldr r2, [r1]
+        bic r2, r2, #0x10000
+        str r2, [r1]
+        pop {{r1, r2}}
+        push {{r4, lr}}
+        b 0x{update + 4:08x}
+    control_state:
+        .word 0x0203812c
+        ''',
+    )
+    actual_address = relocate_overlay_with_code(rom, 15, helper)
+    if actual_address != helper_address:
+        raise ValueError('Unexpected mandatory-practice helper address')
+    write_overlay(rom, 15, update, assemble(update, f'b 0x{helper_address:08x}'))
+
+
+def apply_business_card_controls(rom: bytearray) -> None:
+    _, base, size, bss, start, _ = overlay_info(rom, 9)
+    hook = 0x022879D8
+    expected = assemble(hook, 'ldr r3, [r4, #0xb9c]')
+    offset = start + hook - base
+    if bytes(rom[offset:offset + 4]) != expected:
+        raise ValueError('Unexpected Business Card raw-touch input instruction')
+    address = base + size + bss
+    # This toy reads raw contact, bypassing the regular Touchless event path.
+    # Supply a private sample; never overwrite physical touch or real keys.
+    helper = assemble(address, '''
+        push {r0, r1, r2, r12}
+        ldr r3, [r4, #0xb9c]
+        adr r12, sample
+        ldr r0, control_state
+        ldr r0, [r0]
+        tst r0, #0x8000
+        bne buttons
+        ldrh r0, [r3, #4]
+        cmp r0, #0
+        beq buttons
+        ldr r0, [r3]
+        str r0, [r12]
+        b done
+
+    buttons:
+        ldr r0, key_state
+        ldrh r0, [r0]
+        ldrh r1, [r12]
+        ldrh r2, [r12, #2]
+        and r3, r0, #0x30
+        cmp r3, #0x10
+        addeq r1, r1, #6
+        cmp r3, #0x20
+        subeq r1, r1, #6
+        and r3, r0, #0xc0
+        cmp r3, #0x40
+        subeq r2, r2, #6
+        cmp r3, #0x80
+        addeq r2, r2, #6
+        cmp r1, #0
+        movlt r1, #0
+        cmp r1, #255
+        movgt r1, #255
+        cmp r2, #0
+        movlt r2, #0
+        cmp r2, #191
+        movgt r2, #191
+        strh r1, [r12]
+        strh r2, [r12, #2]
+        and r0, r0, #1
+        strh r0, [r12, #4]
+        mov r3, r12
+
+    done:
+        pop {r0, r1, r2, r12}
+        b 0x022879dc
+
+    control_state:
+        .word 0x0203812c
+    key_state:
+        .word 0x02053610
+    sample:
+        .hword 128, 96, 0, 0
+    ''')
+    actual = relocate_overlay_with_code(rom, 9, helper)
+    if actual != address:
+        raise ValueError('Unexpected Business Card helper address')
+    write_overlay(rom, 9, hook, assemble(hook, f'b 0x{address:08x}'))
+
+
+def apply_phone_controls(rom: bytearray, repeat_address: int, keys_address: int) -> None:
+    _, base, size, bss, start, _ = overlay_info(rom, 30)
+    hook, manager_call = 0x02287E58, 0x02287E88
+    for site, instruction in ((hook, 'ldr r2, [r4, #0xb9c]'),
+                              (manager_call, 'bl 0x0200dd84')):
+        offset = start + site - base
+        if bytes(rom[offset:offset + 4]) != assemble(site, instruction):
+            raise ValueError('Unexpected Phone raw-touch update instruction')
+    # Screen-space neighbors, not number order: this native toy is sideways.
+    points = [(28, 48), (28, 144)] + [
+        (216 - 64 * (digit // 3), 32 + 64 * (digit % 3)) for digit in range(9)]
+    neighbors = [(8, 0, 0, 1), (10, 1, 0, 1)]
+    for digit in range(9):
+        row, column, index = digit % 3, digit // 3, digit + 2
+        neighbors.append((index - 3 if column else index,
+                          index + 3 if column < 2 else (1 if row == 2 else 0),
+                          index - 1 if row else index,
+                          index + 1 if row < 2 else index))
+    address = base + size + bss
+    helper = assemble(address, f'''
+        push {{r0, r1, r3, r5, r6, r7, r8, r9, r12, lr}}
+        adr r6, state
+        @ Undo only our last highlight; leave newer native animation changes alone.
+        ldr r0, [r6, #16]
+        cmp r0, #0
+        beq read_input
+        ldr r1, [r6, #20]
+        ldr r2, [r0, #0x48]
+        add r3, r1, #8
+        cmp r2, r3
+        streq r1, [r0, #0x48]
+        mov r0, #0
+        str r0, [r6, #16]
+    read_input:
+        ldr r7, [r4, #0xbb8]
+        bl 0x{repeat_address:08x}
+        ldr r8, keys
+        ldr r8, [r8]
+        ldr r0, control_state
+        ldr r0, [r0]
+        tst r0, #0x8000
+        bne button_input
+        ldrh r0, [r7, #4]
+        cmp r0, #0
+        beq button_input
+
+        @ Synchronize focus to the nearest physical key without a cursor cue.
+        ldrh r0, [r7]
+        ldrh r1, [r7, #2]
+        adr r2, points
+        mov r3, #0
+        mov r5, #0x10000
+    nearest:
+        ldrh r8, [r2], #2
+        sub r8, r8, r0
+        cmp r8, #0
+        rsblt r8, r8, #0
+        ldrh r12, [r2], #2
+        sub r12, r12, r1
+        cmp r12, #0
+        rsblt r12, r12, #0
+        add r8, r8, r12
+        cmp r8, r5
+        movlt r5, r8
+        strlt r3, [r6]
+        add r3, r3, #1
+        cmp r3, #11
+        blt nearest
+        mov r2, r7
+        b install_sample
+
+    button_input:
+        and r0, r8, #0xf0
+        sub r1, r0, #1
+        tst r0, r1
+        bne contact
+        bic r1, r8, #0xf0
+        mov r1, r1, lsl #16
+        cmp r1, #0
+        bne contact
+        mov r0, r8, lsr #16
+        and r0, r0, #0xf0
+        cmp r0, #0
+        beq contact
+        sub r1, r0, #1
+        tst r0, r1
+        bne contact
+        cmp r0, #0x10
+        moveq r1, #0
+        cmp r0, #0x20
+        moveq r1, #1
+        cmp r0, #0x40
+        moveq r1, #2
+        cmp r0, #0x80
+        moveq r1, #3
+        ldr r0, [r6]
+        adr r2, neighbors
+        add r2, r2, r0, lsl #2
+        ldrb r1, [r2, r1]
+        cmp r1, r0
+        beq contact
+        str r1, [r6]
+        mov r0, #0
+        mov r1, #0x29
+        bl 0x0200c320
+
+    contact:
+        ldr r0, [r6]
+        adr r1, points
+        ldr r0, [r1, r0, lsl #2]
+        str r0, [r6, #8]
+        and r0, r8, #3
+        cmp r0, #1
+        moveq r0, #1
+        movne r0, #0
+        strh r0, [r6, #12]
+        cmp r0, #0
+        bne sample_ready
+        @ Use the same native alternate-palette focus as the other menus.
+        ldr r0, [r6]
+        cmp r0, #2
+        addlo r1, r4, #0xc00
+        addlo r1, r1, #0x10
+        addhs r1, r4, #0xb00
+        addhs r1, r1, #0xec
+        subhs r0, r0, #2
+        ldr r0, [r1, r0, lsl #2]
+        cmp r0, #0
+        beq sample_ready
+        ldr r0, [r0, #0x70]
+        cmp r0, #0
+        beq sample_ready
+        ldr r1, [r0, #0x48]
+        str r0, [r6, #16]
+        str r1, [r6, #20]
+        add r1, r1, #8
+        str r1, [r0, #0x48]
+    sample_ready:
+        add r2, r6, #8
+
+    install_sample:
+        ldr r0, [r4, #0xbb8]
+        str r0, [r6, #4]
+        str r2, [r4, #0xbb8]
+        pop {{r0, r1, r3, r5, r6, r7, r8, r9, r12, lr}}
+        ldr r2, [r4, #0xb9c]
+        b 0x{hook + 4:08x}
+
+    manager_update:
+        push {{r4, lr}}
+        mov r4, r0
+        bl 0x0200dd84
+        adr r1, state
+        ldr r1, [r1, #4]
+        str r1, [r4]
+        pop {{r4, pc}}
+
+    control_state:
+        .word 0x0203812c
+    keys:
+        .word 0x{keys_address:08x}
+    points:
+        {'.hword ' + ', '.join(str(value) for point in points for value in point)}
+    neighbors:
+        {'.byte ' + ', '.join(str(value) for row in neighbors for value in row)}
+    state:
+        .word 0, 0
+        .hword 28, 48, 0, 0
+        .word 0, 0
+    ''')
+    # Locate the wrapper by its unique prologue; no linker symbol assumptions.
+    wrapper = assemble(0, 'push {r4, lr}; mov r4, r0')
+    if helper.count(wrapper) != 1:
+        raise ValueError('Ambiguous Phone manager wrapper')
+    wrapper_address = address + helper.index(wrapper)
+    if relocate_overlay_with_code(rom, 30, helper) != address:
+        raise ValueError('Unexpected Phone helper address')
+    write_overlay(rom, 30, hook, assemble(hook, f'b 0x{address:08x}'))
+    write_overlay(rom, 30, manager_call, assemble(manager_call, f'bl 0x{wrapper_address:08x}'))
 
 
 def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     extension_address = ARM9_EXTENSION_RAM
     cursor_flag_placeholder = (0x0228F218).to_bytes(4, 'little')
+    persistent_cursor_placeholder = (0x03579BDF).to_bytes(4, 'little')
     shared_state = bytes(8)
     touch_event_dispatch_address = extension_address + len(shared_state)
     if touch_event_dispatch_address != 0x02296F88:
@@ -1922,6 +2474,9 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         beq no_physical_touch
         tst r1, #0x8000
         bne block_physical_touch
+        tst r1, #0x2000
+        tsteq r1, #0x10000
+        beq original
         b 0x02006418
 
     no_physical_touch:
@@ -1975,16 +2530,102 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word 0x02296f80
         """,
     )
-    medal_helper_address = touch_event_dispatch_address + len(touch_event_dispatch)
+    # Private menu events leave the game's real held/pressed keys untouched.
+    menu_repeat_address = touch_event_dispatch_address + len(touch_event_dispatch)
+    menu_repeat = assemble(
+        menu_repeat_address,
+        '''
+        push {r0, r1, r2, r3, r4, r5, r6, r12, lr}
+        mrs r12, cpsr
+        push {r12}
+        adr r0, repeat_data
+        ldr r2, [r0, #20]
+        ldr r3, [r0, #16]
+        ldr r4, [r0, #12]
+        cmp r4, lr
+        bne reset_context
+        cmp r2, r3
+        beq repeat_done
+        sub r3, r2, r3
+        cmp r3, #1
+        beq read_keys
+
+    reset_context:
+        mov r4, #0
+        str r4, [r0, #4]
+        str r4, [r0, #8]
+
+    read_keys:
+        str lr, [r0, #12]
+        str r2, [r0, #16]
+        ldr r1, native_keys
+        ldr r1, [r1]
+        str r1, [r0]
+        ands r4, r1, #0xf0
+        beq reset_hold
+        sub r5, r4, #1
+        tst r4, r5
+        bne reset_hold
+        mov r5, r1, lsl #16
+        mov r5, r5, lsr #16
+        bic r5, r5, #0xf0
+        cmp r5, #0
+        bne reset_hold
+        ldr r5, [r0, #4]
+        cmp r4, r5
+        bne start_hold
+        ldr r5, [r0, #8]
+        subs r5, r5, #1
+        str r5, [r0, #8]
+        bne repeat_done
+        orr r1, r1, r4, lsl #16
+        str r1, [r0]
+        mov r5, #8
+        str r5, [r0, #8]
+        b repeat_done
+
+    start_hold:
+        str r4, [r0, #4]
+        mov r5, #24
+        str r5, [r0, #8]
+        b repeat_done
+
+    reset_hold:
+        mov r5, #0
+        str r5, [r0, #4]
+        str r5, [r0, #8]
+
+    repeat_done:
+        pop {r12}
+        msr cpsr_f, r12
+        pop {r0, r1, r2, r3, r4, r5, r6, r12, pc}
+
+    native_keys:
+        .word 0x02053610
+    repeat_data:
+        .word 0, 0, 0, 0, 0, 0
+        ''',
+    )
+    menu_keys_address = menu_repeat_address + len(menu_repeat) - 24
+    menu_tick_address = menu_keys_address + 20
+
+    medal_helper_address = menu_repeat_address + len(menu_repeat)
     medal_helper = assemble(
         medal_helper_address,
         """
         push {r0, r1, r2, r3, r4, r5, r6, lr}
+        bl MENU_REPEAT
         mov r4, r0
         ldr r0, action_mask
         ldr r1, [r0]
         orr r1, r1, #0x6000
         str r1, [r0]
+        ldr r0, [r4, #0xbf8]
+        cmp r0, #0
+        beq input_done
+        ldr r0, [r0, #8]
+        cmp r0, #0
+        beq input_done
         ldr r6, cursor_state
         ldr r0, scene_state
         ldr r1, [r0]
@@ -2082,7 +2723,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word 0xffffffff
     scene_value:
         .word 0
-        """,
+        """.replace('MENU_REPEAT', f'0x{menu_repeat_address:08x}'),
     )
 
     battle_helper_address = medal_helper_address + len(medal_helper)
@@ -2090,6 +2731,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         battle_helper_address,
         """
         push {r0, r1, r2, r3, r4, r5, r6, lr}
+        bl MENU_REPEAT
         mov r4, r0
         ldr r6, cursor_state
         ldr r0, scene_state
@@ -2122,17 +2764,25 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         b input_done
 
     menu_input:
+        ldr r0, [r4, #0xbfc]
+        cmp r0, #0
+        beq input_done
+        ldr r0, [r0, #8]
+        cmp r0, #0
+        beq input_done
         ldr r5, [r6]
         cmp r5, #4
         bls have_cursor
         mov r5, #0
-        add r0, r4, #0xb00
-        add r0, r0, #0xec
-        ldr r0, [r0]
+        ldr r0, [r4, #0xbec]
         cmp r0, #0
         beq input_done
         str r5, [r6]
+        @ The native hover routine sets r1 to 1. Keep the actual key edge
+        @ across that call, or merely entering the Cafe selects Talk.
+        push {r1, r2}
         bl 0x02285fb8
+        pop {r1, r2}
 
     have_cursor:
         tst r1, #2
@@ -2212,7 +2862,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word 0xffffffff
     scene_value:
         .word 0
-        """,
+        """.replace('MENU_REPEAT', f'0x{menu_repeat_address:08x}'),
     )
 
     signup_helper_address = battle_helper_address + len(battle_helper)
@@ -2220,11 +2870,19 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         signup_helper_address,
         """
         push {r0, r1, r2, r3, r4, r5, r6, lr}
+        bl MENU_REPEAT
         mov r4, r0
         ldr r0, action_mask
         ldr r1, [r0]
         orr r1, r1, #0x6000
         str r1, [r0]
+
+        ldr r0, [r4, #0xbe8]
+        cmp r0, #0
+        beq input_done
+        ldr r0, [r0, #8]
+        cmp r0, #0
+        beq input_done
 
         ldr r6, cursor_state
         ldr r0, scene_state
@@ -2335,7 +2993,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word 0xffffffff
     scene_value:
         .word 0
-        """,
+        """.replace('MENU_REPEAT', f'0x{menu_repeat_address:08x}'),
     )
 
     medal_list_helper_address = signup_helper_address + len(signup_helper)
@@ -2343,11 +3001,16 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         medal_list_helper_address,
         """
         push {r0, r1, r2, r3, r4, r5, r6, r7, r8, lr}
+        bl MENU_REPEAT
         mov r4, r0
         ldr r0, action_mask
         ldr r1, [r0]
         orr r1, r1, #0x6000
         str r1, [r0]
+
+        ldr r0, [r4, #0xbe0]
+        cmp r0, #0
+        bne input_done
 
         ldr r0, [r4, #0xbdc]
         cmp r0, #0
@@ -2436,6 +3099,9 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     activate_event:
         cmp r1, #0
         beq locked
+        ldr r0, [r1, #8]
+        cmp r0, #0
+        beq locked
         mov r0, r4
         bl 0x02288c04
         b input_done
@@ -2454,7 +3120,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word 0x02053610
     action_mask:
         .word 0x0203812c
-        """,
+        """.replace('MENU_REPEAT', f'0x{menu_repeat_address:08x}'),
     )
 
     music_list_helper_address = medal_list_helper_address + len(medal_list_helper)
@@ -2462,6 +3128,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         music_list_helper_address,
         """
         push {r0, r1, r2, r3, r4, r5, r6, r7, r8, lr}
+        bl MENU_REPEAT
         mov r4, r0
         ldr r0, [r4, #4]
         cmp r0, #1
@@ -2480,6 +3147,12 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         str r1, [r0]
 
     reading_ready:
+        ldr r0, [r4, #0xd08]
+        cmp r0, #0
+        beq input_done
+        ldr r0, [r0, #8]
+        cmp r0, #0
+        beq input_done
         ldr r7, [r4, #0xbb4]
         cmp r7, #0
         beq input_done
@@ -2656,9 +3329,9 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         add r0, r7, #2
         cmp r5, r0
         mov r0, r4
-        bleq 0x02288970
-        blne 0x0228876c
-        b input_done
+        adr lr, input_done
+        beq 0x02288970
+        b 0x0228876c
 
     locked:
         mov r0, #0
@@ -2698,7 +3371,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word 0xffffffff
     scene_value:
         .word 0
-        """,
+        """.replace('MENU_REPEAT', f'0x{menu_repeat_address:08x}'),
     )
 
     # The original save-menu prototype used RTTI/string locations in overlays
@@ -2709,6 +3382,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         reading_detail_helper_address,
         '''
         push {r0, r1, r2, r3, r4, lr}
+        bl MENU_REPEAT
         mov r4, r0
         ldr r0, action_mask
         ldr r1, [r0]
@@ -2757,7 +3431,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word 0x02053610
     action_mask:
         .word 0x0203812c
-        ''',
+        '''.replace('MENU_REPEAT', f'0x{menu_repeat_address:08x}'),
     )
 
     ui_sound_helper_address = reading_detail_helper_address + len(reading_detail_helper)
@@ -2792,10 +3466,13 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         ''',
     )
     save_menu_helper_address = ui_sound_helper_address + len(ui_sound_helper)
+    # The slot-state CMP flags survive the conditional LDR/BIC/STR sequence.
+    # Reusing them keeps the added mode-6 default from shifting later helpers.
     save_menu_helper = assemble(
         save_menu_helper_address,
         """
         push {r0, r1, r2, r3, r4, r5, r6, r7, lr}
+        bl MENU_REPEAT
         mov r5, r0, lsr #20
         cmp r5, #0x22
         bne done
@@ -2812,6 +3489,12 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         biceq r6, r6, #0x10000
         biceq r6, r6, #0x20000
         streq r6, [r5]
+        bne state_cursor_ready
+        ldr r5, persistent_cursor
+        mov r2, #0
+        str r2, [r5, #4]
+
+    state_cursor_ready:
         ldr r5, last_state
         ldr r2, [r5]
         cmp r0, r2
@@ -2821,6 +3504,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         moveq r2, #0
         streq r2, [r4, #0xc84]
         cmp r0, #5
+        cmpne r0, #6
         moveq r2, #1
         streq r2, [r4, #0xc84]
 
@@ -3055,6 +3739,9 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         b click_item
 
     click_item:
+        ldr r0, [r4, #0xc88]
+        cmp r0, #0
+        bne done
         ldr r0, [r4, #0xbb4]
         cmp r0, #4
         bne click_dispatch
@@ -3219,6 +3906,8 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
 
     action_mask:
         .word 0x0203812c
+    persistent_cursor:
+        .word 0x03579bdf
     key_state:
         .word 0x02053610
     physical_touch:
@@ -3239,7 +3928,8 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word last_state_value
     last_state_value:
         .word -1
-        """.replace('MENU_SOUND', f'0x{ui_sound_helper_address:08x}'),
+        """.replace('MENU_SOUND', f'0x{ui_sound_helper_address:08x}')
+        .replace('MENU_REPEAT', f'0x{menu_repeat_address:08x}'),
     )
 
     pause_capture_address = save_menu_helper_address + len(save_menu_helper)
@@ -3292,6 +3982,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         tst r2, #0x8000
         beq no_pause
 
+        bl MENU_REPEAT
         ldr r5, action_mask
         ldr r6, [r5]
         orr r6, r6, #0x2000
@@ -3382,7 +4073,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         tst r5, #3
         bne remove_focus
         ldr r5, physical_touch
-        ldrh r5, [r5]
+        ldrh r5, [r5, #4]
         cmp r5, #0
         bne remove_focus
 
@@ -3475,7 +4166,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word 0
         .word 0
         .word 0
-        """,
+        """.replace('MENU_REPEAT', f'0x{menu_repeat_address:08x}'),
     )
 
     pause_state_address = pause_helper_address + len(pause_helper) - 28
@@ -3791,7 +4482,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         ldr r3, [r3]
         cmp r3, #0
         mov r2, #0x80
-        bne 0x02005ea4
+        bne physical_input
         ldr r3, key_state
         ldrh r4, [r3, #2]
         ldr r12, action_mask
@@ -3803,7 +4494,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         bne set_touch
         ldr r4, action_mask
         ands r4, r3, r4
-        beq 0x02005ea4
+        beq physical_input
         ldrh r2, [r0, #0x2c]
         cmp r2, #0xc0
         moveq r2, #0x40
@@ -3816,6 +4507,18 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         strh r2, [r0, #0x2e]
         b 0x02005ebc
 
+    physical_input:
+        ldr r12, control_state
+        ldr r12, [r12]
+        tst r12, #0x8000
+        beq 0x02005ea4
+        mov r1, #0
+        str r1, [r0, #0x18]
+        strh r1, [r0, #0x30]
+        b 0x02005ebc
+
+    control_state:
+        .word 0x0203812c
     guard_state:
         .word 0x0226403c
     key_state:
@@ -3856,7 +4559,32 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word 0x0203812c
         """,
     )
-    menu_guard_address = pad_code_router_address + len(pad_code_router)
+    # Native gameplay must not manufacture a pad event from a zero result.
+    pad_return_guard_address = pad_code_router_address + len(pad_code_router)
+    pad_return_guard = assemble(
+        pad_return_guard_address,
+        '''
+        push {r1, r2}
+        mrs r2, cpsr
+        ldr r1, control_state
+        ldr r1, [r1]
+        tst r1, #0x2000
+        tsteq r1, #0x10000
+        beq native_return
+        msr cpsr_f, r2
+        pop {r1, r2}
+        b 0x02038208
+
+    native_return:
+        msr cpsr_f, r2
+        pop {r1, r2}
+        pop {r4, pc}
+
+    control_state:
+        .word 0x0203812c
+        ''',
+    )
+    menu_guard_address = pad_return_guard_address + len(pad_return_guard)
     menu_guard = assemble(
         menu_guard_address,
         """
@@ -3936,7 +4664,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         orr r3, r3, #0x20000
         str r3, [r2]
         mov r0, #0
-        mov r1, #0x3b
+        mov r1, #0x23
         bl 0x0200c320
         pop {r0, r1, r2, r3, r12, lr}
         b 0x02005ec8
@@ -3951,6 +4679,12 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     title_heartbeat = assemble(
         title_heartbeat_address,
         """
+        push {r0, r1}
+        ldr r0, menu_tick
+        ldr r1, [r0]
+        add r1, r1, #1
+        str r1, [r0]
+        pop {r0, r1}
         ldr r1, action_mask
         ldr r2, [r1]
         tst r2, #0x20000
@@ -3962,7 +4696,9 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
 
     action_mask:
         .word 0x0203812c
-        """,
+    menu_tick:
+        .word MENU_TICK
+        """.replace('MENU_TICK', f'0x{menu_tick_address:08x}'),
     )
 
     lock_pitch_address = title_heartbeat_address + len(title_heartbeat)
@@ -3973,7 +4709,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         mov r4, r12
         bl 0x{ui_sound_helper_address:08x}
         tst r4, #0x8000
-        movne r1, #0x40
+        movne r1, #0x280
         blne 0x0200c4d0
         pop {{r4, pc}}
         ''',
@@ -4003,7 +4739,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         cmp r3, #0x19
         blt play_native
         cmp r3, #0x1d
-        movlt r2, #0x29
+        movlt r2, #0x56
 
     play_native:
         pop {r3, lr}
@@ -4019,23 +4755,23 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     text_advance = assemble(
         text_advance_address,
         '''
-        push {r1}
-        ldr r0, [r5, #0x954]
+        push {r1, r2, lr}
         ldr r1, action_mask
         ldr r1, [r1]
         tst r1, #0x8000
+        ldreq r0, [r5, #0x954]
         movne r0, #0
-        cmp r0, #0
-        bne text_done
+        tstne r1, #0x10000
+        @ A is a new press everywhere; B substitutes for touch only on locked results.
+        @ TST clears carry, so a zero key mask cannot select an action.
         ldr r1, key_state
         ldrh r1, [r1, #2]
         and r1, r1, #3
-        cmp r1, #1
-        moveq r0, #1
-
-    text_done:
-        pop {r1}
-        bx lr
+        mov r2, #1
+        orrne r2, r2, #2
+        movs r1, r2, lsr r1
+        orrcs r0, r0, #1
+        pop {r1, r2, pc}
 
     action_mask:
         .word 0x0203812c
@@ -4043,12 +4779,32 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word 0x02053610
         ''',
     )
-    cursor_sound_flag_address = text_advance_address + len(text_advance)
+    persistent_cursor_address = text_advance_address + len(text_advance)
+    cursor_sound_flag_address = persistent_cursor_address + 8
     if game_cursor_audio.count(cursor_flag_placeholder) != 1:
         raise ValueError('Expected one Game Select audio flag pointer')
     game_cursor_audio = game_cursor_audio.replace(
         cursor_flag_placeholder, cursor_sound_flag_address.to_bytes(4, 'little')
     )
+    if save_menu_helper.count(persistent_cursor_placeholder) != 1:
+        raise ValueError('Expected one save-menu cursor cache pointer')
+    save_menu_helper = save_menu_helper.replace(
+        persistent_cursor_placeholder, persistent_cursor_address.to_bytes(4, 'little')
+    )
+
+    def use_menu_keys(code: bytes) -> bytes:
+        native_keys = (0x02053610).to_bytes(4, 'little')
+        if code.count(native_keys) != 1:
+            raise ValueError('Expected exactly one menu key-state pointer')
+        return code.replace(native_keys, menu_keys_address.to_bytes(4, 'little'))
+
+    (
+        medal_helper, battle_helper, signup_helper, medal_list_helper,
+        music_list_helper, reading_detail_helper, save_menu_helper, pause_helper,
+    ) = map(use_menu_keys, (
+        medal_helper, battle_helper, signup_helper, medal_list_helper,
+        music_list_helper, reading_detail_helper, save_menu_helper, pause_helper,
+    ))
 
     menu_audio_routines = (
         (medal_helper_address, medal_helper),
@@ -4079,6 +4835,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     extension = (
         shared_state
         + touch_event_dispatch
+        + menu_repeat
         + medal_helper
         + battle_helper
         + signup_helper
@@ -4094,6 +4851,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         + native_touch_state
         + state_mode_router
         + pad_code_router
+        + pad_return_guard
         + menu_guard
         + menu_pad_mask
         + result_menu
@@ -4102,13 +4860,126 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         + lock_pitch_helper
         + game_cursor_audio
         + text_advance
+        + bytes(8)
         + bytes(4)
     )
+    apply_phone_controls(rom, menu_repeat_address, menu_keys_address)
+    from slot_monster_controls import apply_slot_monster_controls
+    apply_slot_monster_controls(rom, menu_repeat_address, menu_keys_address)
+    from remaining_extra_controls import apply_beat_bag_controls, apply_kappa_controls
+    apply_beat_bag_controls(rom)
+    apply_kappa_controls(rom, menu_repeat_address, menu_keys_address)
+    from title_handedness import apply_title_handedness
+    apply_title_handedness(rom)
+    game_helper_address = extension_address + len(extension)
+    game_helper_code = apply_game_select_patch(rom, game_helper_address)
+    repeat_call = game_helper_address + 8
+    if game_helper_code[8:12] != assemble(repeat_call, 'bl 0x023fff00'):
+        raise ValueError('Expected the Game Select menu-repeat call placeholder')
+    game_helper_code = (
+        game_helper_code[:8]
+        + assemble(repeat_call, f'bl 0x{menu_repeat_address:08x}')
+        + game_helper_code[12:]
+    )
+    # Leave the notice helper's key pointer and feedback untouched.
+    native_keys = (0x02053610).to_bytes(4, 'little')
+    if game_helper_code.count(native_keys) != 2:
+        raise ValueError('Expected Game Select and notice key-state pointers')
+    game_helper_code = game_helper_code.replace(
+        native_keys, menu_keys_address.to_bytes(4, 'little'), 1
+    )
+    if game_helper_code.count(cursor_flag_placeholder) != 1:
+        raise ValueError('Expected one Game Select navigation flag pointer')
+    game_helper_code = game_helper_code.replace(
+        cursor_flag_placeholder, cursor_sound_flag_address.to_bytes(4, 'little')
+    )
+    if game_helper_code.count(persistent_cursor_placeholder) != 1:
+        raise ValueError('Expected one Game Select cursor cache pointer')
+    game_helper_code = game_helper_code.replace(
+        persistent_cursor_placeholder, persistent_cursor_address.to_bytes(4, 'little')
+    )
+    game_helper_audio = route_ui_sound_calls(
+        game_helper_address, game_helper_code, ui_sound_helper_address
+    )
+    if game_helper_audio == game_helper_code:
+        raise ValueError('Game Select UI sound calls were not found')
+    from game_select_short_back import apply_short_back
+    back_address = extension_address + len(extension) + len(game_helper_audio)
+    back_code, back_entries = apply_short_back(
+        rom, back_address, assemble, write_overlay
+    )
+    for placeholder, name in ((0x023FFF04, 'maintain'), (0x023FFF08, 'consume')):
+        replacements = []
+        for offset in range(0, len(game_helper_audio), 4):
+            call_address = game_helper_address + offset
+            old = assemble(call_address, f'bl 0x{placeholder:08x}')
+            if game_helper_audio[offset:offset + 4] == old:
+                replacements.append(offset)
+        if len(replacements) != 1:
+            raise ValueError(f'Expected one short-back {name} call')
+        offset = replacements[0]
+        call = assemble(game_helper_address + offset, f"bl 0x{back_entries[name]:08x}")
+        game_helper_audio = game_helper_audio[:offset] + call + game_helper_audio[offset + 4:]
+    extension += game_helper_audio + back_code
+    from touch_lock_chord import assemble_chord_filter
+    native_held_mask = assemble(0, 'ands r4, r3, #0x1700')
+    held_sites = [offset for offset in range(0, len(native_touch_state), 4)
+                  if native_touch_state[offset:offset + 4] == native_held_mask]
+    if len(held_sites) != 1:
+        raise ValueError('Expected one native Touchless held-action mask')
+    held_site = native_touch_state_address + held_sites[0]
+    held_offset = held_site - extension_address
+    if extension[held_offset:held_offset + 4] != native_held_mask:
+        raise ValueError('Native held-action patch does not match the extension')
+    chord_address = extension_address + len(extension)
+    extension = (extension[:held_offset] + assemble(held_site, f'b 0x{chord_address:08x}')
+                 + extension[held_offset + 4:])
+    extension += assemble_chord_filter(chord_address, held_site + 4, assemble)
+    from touch_lock_overlay import assemble_overlay
+    status_address = extension_address + len(extension)
+    status_code, status_entries = assemble_overlay(status_address, assemble)
+    extension += status_code
+    from game_select_focus import apply_focus_hook
+    extension += apply_focus_hook(rom, extension_address + len(extension), assemble, write_overlay)
+    from extra_controls_help import apply_help
+    help_callers = []
+    for helper_address, helper_code, kind in (
+        (medal_helper_address, medal_helper, 1),
+        (battle_helper_address, battle_helper, 1),
+        (signup_helper_address, signup_helper, 1),
+        (medal_list_helper_address, medal_list_helper, 2),
+        (music_list_helper_address, music_list_helper, 1),
+        (reading_detail_helper_address, reading_detail_helper, 1),
+        (pause_helper_address, pause_helper, 3),
+    ):
+        calls = [helper_address + offset for offset in range(0, len(helper_code), 4)
+                 if helper_code[offset:offset+4] == assemble(
+                     helper_address + offset, f'bl 0x{menu_repeat_address:08x}')]
+        if len(calls) != 1:
+            raise ValueError('Expected one controls-guide menu publication site')
+        help_callers.append((calls[0], kind))
+    help_code, help_entries = apply_help(
+        rom, extension_address + len(extension), assemble,
+        menu_repeat_address, ui_sound_helper_address, help_callers,
+    )
+    for call, _ in help_callers:
+        offset = call - extension_address
+        if extension[offset:offset+4] != assemble(call, f'bl 0x{menu_repeat_address:08x}'):
+            raise ValueError('Unexpected controls-guide extension call')
+        extension = (extension[:offset] + assemble(call, f'bl 0x{help_entries["publish"]:08x}')
+                     + extension[offset+4:])
+    extension += help_code
     expected_address = install_arm9_extension(rom, extension)
     if expected_address != extension_address:
         raise ValueError(
             f"Unexpected ARM9 menu extension address: 0x{expected_address:08x}"
         )
+    render_site = 0x02000F2C
+    render_offset = arm9_offset(render_site)
+    if rom[render_offset:render_offset + 4] != assemble(render_site, 'bl 0x0200a760'):
+        raise ValueError('Unexpected native end-render call')
+    write_arm9(rom, render_site, assemble(
+        render_site, f'bl 0x{status_entries["entry"]:08x}'))
     write_arm9(
         rom, 0x020531E4,
         assemble(0x020531E4, f"b 0x{title_chord_sound_address:08x}"),
@@ -4125,27 +4996,11 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         rom, 0, 0x02281400,
         assemble(0x02281400, f'bl 0x{game_cursor_audio_address:08x}'),
     )
-    # The white in-game dialog reads the physical touch-down flag, not the
-    # gameplay touch event. Route a new A press through that dialog only.
+    # Dialogs read a contact flag, not the minigame's Touchless event stream.
     write_overlay(
         rom, 0, 0x0227F978,
         assemble(0x0227F978, f'bl 0x{text_advance_address:08x}'),
     )
-    _, game_base, game_size, _, game_start, _ = overlay_info(rom, 18)
-    game_helper_address = 0x0228F220
-    game_helper_start = game_start + game_helper_address - game_base
-    game_helper_code = bytes(rom[game_helper_start : game_start + game_size])
-    if game_helper_code.count(cursor_flag_placeholder) != 1:
-        raise ValueError('Expected one Game Select navigation flag pointer')
-    game_helper_code = game_helper_code.replace(
-        cursor_flag_placeholder, cursor_sound_flag_address.to_bytes(4, 'little')
-    )
-    game_helper_audio = route_ui_sound_calls(
-        game_helper_address, game_helper_code, ui_sound_helper_address
-    )
-    if game_helper_audio == game_helper_code:
-        raise ValueError('Game Select UI sound calls were not found')
-    write_overlay(rom, 18, game_helper_address, game_helper_audio)
     medal_update_hook = assemble(
         0x02287A64, f"b 0x{medal_helper_address:08x}"
     )
@@ -4213,6 +5068,10 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         assemble(0x0200643C, f"bl 0x{pad_code_router_address:08x}"),
     )
     write_arm9(
+        rom, 0x0200F85C,
+        assemble(0x0200F85C, f'b 0x{pad_return_guard_address:08x}'),
+    )
+    write_arm9(
         rom, 0x02038080,
         assemble(0x02038080, f"b 0x{menu_guard_address:08x}"),
     )
@@ -4228,66 +5087,39 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Build the button-control patch from a legally obtained base."
+        description="Build the button-control mod from your own USA Touchless ROM."
     )
-    parser.add_argument("--touchless", type=Path, default=TOUCHLESS_ROM)
-    parser.add_argument("--clean", type=Path, default=CLEAN_ROM)
-    parser.add_argument("--ppf", type=Path, default=PPF_PATCH)
+    parser.add_argument("--touchless", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=OUT_ROM)
     args = parser.parse_args()
 
     touchless_path = args.touchless.resolve()
-    clean_path = args.clean.resolve()
-    ppf_path = args.ppf.resolve()
     output_path = args.output.resolve()
-
-    if touchless_path.exists():
-        touchless = touchless_path.read_bytes()
-        touchless_hash = sha1(touchless)
-        if touchless_hash != TOUCHLESS_SHA1:
-            print(f"Warning: unexpected Touchless SHA1: {touchless_hash}")
-        if ppf_path.exists():
-            ppf_bytes = ppf_path.read_bytes()
-            ppf_changed = verify_ppf3_applied(touchless, ppf_bytes)
-        else:
-            ppf_changed = 0
-        rom = bytearray(touchless)
-        base_desc = f"existing Touchless ({touchless_hash})"
-    else:
-        if not clean_path.exists():
-            raise SystemExit(
-                "No Touchless ROM found. Provide --touchless or a clean USA ROM "
-                "together with the Touchless PPF via --ppf."
-            )
-        if not ppf_path.exists():
-            raise SystemExit(
-                "A clean USA ROM requires a legally obtained Touchless PPF via --ppf."
-            )
-        ppf_bytes = ppf_path.read_bytes()
-        clean = clean_path.read_bytes()
-        clean_hash = sha1(clean)
-        if clean_hash != CLEAN_SHA1:
-            raise SystemExit(
-                f"Unexpected clean ROM SHA1: {clean_hash}. Expected {CLEAN_SHA1}."
-            )
-        rom = bytearray(clean)
-        ppf_changed = apply_ppf3(rom, ppf_bytes)
-        base_desc = f"clean USA + Touchless PPF ({clean_hash})"
+    if output_path.exists():
+        parser.error("Choose a new --output path; existing files are never overwritten.")
+    if not touchless_path.is_file():
+        parser.error("--touchless must point to a local, already-patched USA Touchless ROM.")
+    rom = bytearray(touchless_path.read_bytes())
+    if hashlib.sha256(rom).hexdigest() != TOUCHLESS_SHA256:
+        parser.error(f"Unsupported input. Expected a USA Touchless ROM with SHA-1 {TOUCHLESS_SHA1}.")
 
     native_event_tail = bytes(
         rom[arm9_offset(0x020380C4) : arm9_offset(0x0203812C)]
     )
     apply_button_menu_patch(rom)
-    apply_game_select_patch(rom)
+    apply_onboarding_input_patch(rom)
+    apply_business_card_controls(rom)
     apply_extra_menu_patches(rom, native_event_tail)
+    from control_text import apply_control_text
+    apply_control_text(rom)
     apply_title_prompt_patch(rom)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_bytes(rom)
+    with output_path.open("xb") as target:
+        target.write(rom)
     print(f"Wrote: {output_path}")
-    print(f"Base: {base_desc}")
-    print(f"Verified/applied Touchless PPF bytes: {ppf_changed}")
     print(f"Output SHA1: {sha1(rom)}")
+    print(f"Output SHA256: {hashlib.sha256(rom).hexdigest()}")
 
 
 if __name__ == "__main__":
