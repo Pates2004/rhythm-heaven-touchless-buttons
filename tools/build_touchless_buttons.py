@@ -2996,6 +2996,8 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         """.replace('MENU_REPEAT', f'0x{menu_repeat_address:08x}'),
     )
 
+    from remaining_extra_controls import apply_medal_list_navigation
+    medal_row_address = apply_medal_list_navigation(rom)
     medal_list_helper_address = signup_helper_address + len(signup_helper)
     medal_list_helper = assemble(
         medal_list_helper_address,
@@ -3012,7 +3014,19 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         cmp r0, #0
         bne input_done
 
+        @ Do not interrupt a native scroll or a captured stylus press.
+        ldr r0, [r4, #0xbd0]
+        cmp r0, #0
+        ldreq r0, [r4, #0xc80]
+        cmpeq r0, #0
+        bne input_done
         ldr r0, [r4, #0xbdc]
+        cmp r0, #0
+        beq input_done
+        @ Play and Back are disabled together before the delayed transition
+        @ callback. A locked row alone disables only Play.
+        ldr r0, [r4, #0xcb0]
+        ldr r0, [r0, #8]
         cmp r0, #0
         beq input_done
         ldr r6, [r4, #0xbb4]
@@ -3026,7 +3040,6 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         cmp r5, #0
         bge have_cursor
         mov r5, #0
-        mov r8, r7
         b find_available
 
     have_cursor:
@@ -3050,7 +3063,6 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         bge input_done
         cmp r5, #0
         blt input_done
-        mov r8, r7
 
     find_available:
         ldr r0, [r6, #4]
@@ -3069,22 +3081,12 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         bge input_done
         cmp r5, #0
         blt input_done
-        subs r8, r8, #1
-        bne find_available
-        b input_done
+        b find_available
 
     set_cursor:
         mov r0, r4
         mov r1, r5
-        mov r2, #0
-        bl 0x02289208
-        ldr r0, key_state
-        ldrh r0, [r0, #2]
-        ands r0, r0, #0xf0
-        beq input_done
-        mov r0, #0
-        mov r1, #0x35
-        bl 0x0200c320
+        bl MEDAL_ROW
         b input_done
 
     activate_back:
@@ -3102,8 +3104,13 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         ldr r0, [r1, #8]
         cmp r0, #0
         beq locked
-        mov r0, r4
-        bl 0x02288c04
+        @ Dispatch the native widget's press and release, including its
+        @ own sounds and the original selection or transition callback.
+        mov r5, r1
+        mov r0, r5
+        bl 0x02285ebc
+        mov r0, r5
+        bl 0x02285f24
         b input_done
 
     locked:
@@ -3120,7 +3127,8 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         .word 0x02053610
     action_mask:
         .word 0x0203812c
-        """.replace('MENU_REPEAT', f'0x{menu_repeat_address:08x}'),
+        """.replace('MENU_REPEAT', f'0x{menu_repeat_address:08x}')
+           .replace('MEDAL_ROW', f'0x{medal_row_address:08x}'),
     )
 
     music_list_helper_address = medal_list_helper_address + len(medal_list_helper)
@@ -3740,7 +3748,15 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
 
     click_item:
         ldr r0, [r4, #0xc88]
-        cmp r0, #0
+        ldr r2, [r4, #0xbd0]
+        orrs r0, r0, r2
+        bne done
+        cmp r1, #0
+        ldrne r0, [r1, #8]
+        cmpne r0, #0
+        beq done
+        ldr r0, [r1, #0x6c]
+        cmp r0, r4
         bne done
         ldr r0, [r4, #0xbb4]
         cmp r0, #4
@@ -3759,19 +3775,13 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         str r0, [r5]
 
     click_dispatch:
-        push {r1, lr}
-        mov r0, r4
-        bl 0x02288764
-        pop {r1, lr}
-        mov r0, r4
-        bl 0x022888f0
-        ldr r2, key_state
-        ldrh r2, [r2, #2]
-        tst r2, #2
-        movne r1, #0x23
-        moveq r1, #0x24
-        mov r0, #0
-        bl MENU_SOUND
+        @ A and B can activate the same Back widget. Use its native
+        @ sound pair instead of guessing the action from the key.
+        mov r5, r1
+        mov r0, r5
+        bl 0x02285ebc
+        mov r0, r5
+        bl 0x02285f24
         b done
 
     cursor_sound:
@@ -4866,9 +4876,12 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     apply_phone_controls(rom, menu_repeat_address, menu_keys_address)
     from slot_monster_controls import apply_slot_monster_controls
     apply_slot_monster_controls(rom, menu_repeat_address, menu_keys_address)
-    from remaining_extra_controls import apply_beat_bag_controls, apply_kappa_controls
+    from remaining_extra_controls import (
+        apply_beat_bag_controls, apply_kappa_controls, apply_rhythmove_controls,
+    )
     apply_beat_bag_controls(rom)
     apply_kappa_controls(rom, menu_repeat_address, menu_keys_address)
+    apply_rhythmove_controls(rom, menu_repeat_address, menu_keys_address)
     from title_handedness import apply_title_handedness
     apply_title_handedness(rom)
     game_helper_address = extension_address + len(extension)

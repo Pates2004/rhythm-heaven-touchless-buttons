@@ -35,6 +35,7 @@ after the title, use A and B separately.
   Label, Up returns to Start and Right reaches Erase. From Erase, Up reaches
   Start, Left reaches Change Label and Down reaches Back. Up returns from
   Back to Erase. A confirms the focused command; B returns to the slots.
+  Confirming Back with A and pressing B play the same original Back sound.
 - A Yes/No confirmation starts on No. Press Left for Yes, Right for No and
   A to confirm. B cancels. Make a backup before erasing an important save.
 - During the opening frog and car practice, use A to tap, B or Left to flick,
@@ -101,7 +102,8 @@ cannot bypass the native Play requirement.
 | --- | --- |
 | Cafe and Battle of the Bands | D-pad selects native choices; A confirms or advances text; B cancels or returns where available. Entry and event availability are controlled by the original game. |
 | Reading and music lists | D-pad selects, A opens or plays, B returns. Follow the individual page or playback controls. |
-| Medal Corner | D-pad selects an eligible category or item, A opens it, B returns. |
+| Medal Corner | Up/Down moves through the list and scrolls it automatically. A opens an eligible item, B returns. Selection, Play and Back use the original touch sounds. |
+| Rhythmove Dungeon | When the stage selector appears, use Up/Down to choose an unlocked starting stage (1, 11, 21 or 31) and A to start. Select skips practice when Skip is displayed, but does not choose a stage. Tap on the beat with A during play. |
 | Airboarder and Endless Games | Enter from the appropriate list, use the original Touchless action for the game, and open the controls guide if needed. Airboarder may take a few seconds to appear. |
 | Business Card | Hold A and move the D-pad in circles or back and forth. Release A to lift the card. |
 | Phone | D-pad moves between digits and the pickup/hangup column. Hold A to press and release it to lift. |

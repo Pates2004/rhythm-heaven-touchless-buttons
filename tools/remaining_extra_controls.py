@@ -1,4 +1,4 @@
-"""Source-bound Beat Bag and Kappa DJ contacts; caller owns integration.
+"""Source-bound Beat Bag, Kappa DJ and Rhythmove Dungeon controls.
 
 Only standalone X toggles DEMO/PLAY through the original widget manager.
 Kappa uses nine spatial targets and a private raw sample for native scratching.
@@ -580,3 +580,203 @@ def apply_kappa_controls(rom: bytearray, repeat_address: int, keys_address: int)
     write_overlay(rom, KAPPA_OVERLAY, KAPPA_RAW_LITERAL, struct.pack('<I', state+KAPPA_SAMPLE_OFFSET))
     return {'update': address, 'gate': address+4, 'native_event': address+8,
             'state': state, 'state_size': KAPPA_STATE_SIZE, 'sample': state+KAPPA_SAMPLE_OFFSET}
+
+
+def apply_medal_list_navigation(rom: bytearray) -> int:
+    """Keep row scrolling local to overlay 50 without moving shared menu state."""
+    import hashlib
+    from build_touchless_buttons import assemble, overlay_info, relocate_overlay_with_code
+
+    _, base, size, bss, start, end = overlay_info(rom, 50)
+    if ((base, size, bss) != (0x02287660, 0x2DE0, 0)
+            or hashlib.sha256(rom[start:end]).hexdigest()
+            != '14b26f99d62d8bd3e2614c147ace7f0a9d7db92c905394eb38e1f83117ad01b1'):
+        raise ValueError('Unexpected Medal Corner list source')
+    address = base + size
+    helper = assemble(address, '''
+        push {r4, r5, r6, lr}
+        mov r4, r0
+        mov r5, r1
+        ldr r6, [r4, #0xbb4]
+        ldr r0, [r4, #0xbb8]
+        ldr r3, [r4, #0xbc4]
+        sub r2, r5, r0
+        cmp r2, #0
+        movlt r2, r5
+        blt scroll_to
+        cmp r2, r3
+        blt visible_row
+        sub r2, r5, r3
+        add r2, r2, #1
+    scroll_to:
+        @ Rebuild the native list, its hit targets and its scrollbar.
+        str r2, [r4, #0xbb8]
+        mov r0, r4
+        mov r1, r6
+        mov r3, #0
+        bl 0x02289ab4
+        mov r0, r4
+        bl 0x02289bb8
+        mov r0, r4
+        mov r1, #1
+        mov r2, r6
+        bl 0x02289080
+        mov r0, r4
+        bl 0x02289148
+    visible_row:
+        ldr r0, [r4, #0xd2c]
+        cmp r0, #0
+        blt initial_cursor
+        ldr r0, [r4, #0xbb8]
+        sub r0, r5, r0
+        add r0, r4, r0, lsl #2
+        ldr r5, [r0, #0xcc0]
+        ldr r0, [r5, #8]
+        cmp r0, #0
+        popeq {r4, r5, r6, pc}
+        mov r0, r5
+        bl 0x02285ebc
+        mov r0, r5
+        bl 0x02285f24
+        pop {r4, r5, r6, pc}
+    initial_cursor:
+        @ Initial focus is not a player action.
+        mov r0, r4
+        mov r1, r5
+        mov r2, #0
+        bl 0x02289208
+        pop {r4, r5, r6, pc}
+    ''')
+    if relocate_overlay_with_code(rom, 50, helper) != address:
+        raise ValueError('Unexpected Medal Corner list helper placement')
+    return address
+
+
+def apply_rhythmove_controls(rom: bytearray, repeat_address: int, keys_address: int) -> None:
+    """Adapt only the checkpoint selector; retain the native stage and score logic."""
+    import hashlib
+    from build_touchless_buttons import (
+        assemble, overlay_info, relocate_overlay_with_code, write_overlay,
+    )
+
+    number, hook = 55, 0x02288AD8
+    _, base, size, bss, start, end = overlay_info(rom, number)
+    if ((base, size, bss) != (0x02287660, 0x6E60, 0x20)
+            or hashlib.sha256(rom[start:end]).hexdigest()
+            != '13d509a715afd535444f6c493f04bf95803ff2b83372253e50ba46cd56b278a5'):
+        raise ValueError('Unexpected Rhythmove Dungeon source')
+    if any(value & 3 or not 0x02000000 <= value < 0x02400000
+           for value in (repeat_address, keys_address)):
+        raise ValueError('Invalid Rhythmove Dungeon input addresses')
+    address = base + size + bss
+    helper = assemble(address, f'''
+        push {{r4-r10, lr}}
+        sub sp, sp, #8
+        mov r5, r0
+        ldr r6, cursor
+        ldr r1, [r4, #0xbb8]
+        cmp r1, #0
+        bne native
+        ldr r1, [r4, #0xc00]
+        ldr r1, [r1, #8]
+        cmp r1, #0
+        beq native
+        ldr r1, mode
+        ldr r7, [r1]
+        tst r7, #0x2000
+        bne native
+
+        @ The regular touch sample contains Select's synthetic Skip contact
+        @ at (241, 34), inside Stage 1. Only real pen samples belong here.
+        ldr r8, [r5]
+        ldr r1, head
+        ldrh r1, [r1, #10]
+        sub r1, r1, #1
+        and r1, r1, #7
+        ldr r2, ring
+        add r2, r2, r1, lsl #3
+        ldm r2, {{r0, r1}}
+        tst r7, #0x8000
+        movne r1, #0
+        stmia sp, {{r0, r1}}
+        ldr r9, [r5, #0x10]
+        str sp, [r5]
+        mov r0, r5
+        bl 0x{MANAGER:08x}
+        str r8, [r5]
+        bl 0x{repeat_address:08x}
+        ldrh r0, [sp, #4]
+        orrs r0, r0, r9
+        bne done
+
+        @ The native widget enable bits already encode the earned stages.
+        ldr r7, [r6]
+        cmp r7, #3
+        bls focused
+        mov r7, #0
+        str r7, [r6]
+        ldr r0, [r4, #0xc00]
+        bl 0x02285fb8
+    focused:
+        ldr r0, keys
+        ldrh r1, [r0, #2]
+        cmp r1, #1
+        beq activate
+        cmp r1, #0x40
+        subeq r8, r7, #1
+        beq move
+        cmp r1, #0x80
+        bne done
+        add r8, r7, #1
+    move:
+        cmp r8, #3
+        bhi done
+        add r0, r4, r8, lsl #2
+        ldr r9, [r0, #0xc00]
+        ldr r0, [r9, #8]
+        cmp r0, #0
+        beq done
+        add r0, r4, r7, lsl #2
+        ldr r0, [r0, #0xc00]
+        bl 0x02285fa0
+        str r8, [r6]
+        mov r0, r9
+        bl 0x02285fb8
+        @ The stage scene owns its sound bank. Passing the ID directly
+        @ to the global player without this context can return a null bank.
+        mov r0, r4
+        mov r1, #0
+        mov r2, #0x29
+        mov r3, #0x7f
+        str r1, [sp]
+        bl 0x02283140
+        b done
+    activate:
+        add r0, r4, r7, lsl #2
+        ldr r9, [r0, #0xc00]
+        ldr r0, [r9, #8]
+        cmp r0, #0
+        beq done
+        mov r0, r9
+        bl 0x02285ebc
+        mov r0, r9
+        bl 0x02285f24
+        b done
+    native:
+        mvn r1, #0
+        str r1, [r6]
+        mov r0, r5
+        bl 0x{MANAGER:08x}
+    done:
+        add sp, sp, #8
+        pop {{r4-r10, pc}}
+    head: .word 0x02263ec8
+    ring: .word 0x02263f3c
+    mode: .word 0x0203812c
+    keys: .word 0x{keys_address:08x}
+    cursor: .word selected
+    selected: .word 0xffffffff
+    ''')
+    if relocate_overlay_with_code(rom, number, helper) != address:
+        raise ValueError('Unexpected Rhythmove Dungeon helper placement')
+    write_overlay(rom, number, hook, assemble(hook, f'bl 0x{address:08x}'))
