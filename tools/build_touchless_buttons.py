@@ -2453,6 +2453,57 @@ def apply_phone_controls(rom: bytearray, repeat_address: int, keys_address: int)
     write_overlay(rom, 30, manager_call, assemble(manager_call, f'bl 0x{wrapper_address:08x}'))
 
 
+def apply_rockers_short_flick(rom: bytearray, address: int) -> bytes:
+    """Let a one-frame strum reach the normal Touchless flick recognizer."""
+    site = 0x0203807C
+    offset = arm9_offset(site)
+    if rom[offset:offset+4] != bytes(4):
+        raise ValueError('Unexpected Touchless gesture dispatch')
+    _, base, size, _, start, end = overlay_info(rom, 33)
+    if ((base, size) != (0x02287660, 0x2460)
+            or hashlib.sha256(rom[start:end]).hexdigest()
+            != 'f7df83855595a85d4d1f5a248daaafdb06b2b3cfcb1a56c63e88cbae28f66050'):
+        raise ValueError('Unexpected Rockers gesture owner')
+
+    code = assemble_rockers_short_flick(address)
+    write_arm9(rom, site, assemble(site, f'b 0x{address:08x}'))
+    return code
+
+
+def assemble_rockers_short_flick(address: int) -> bytes:
+    # The original routine tests the held mask one sample after contact.
+    # A one-frame B/Left pulse has moved to the released mask by then.
+    # Promote it only for this check, never in the game's real key state.
+    return assemble(address, """
+        push {r1-r3}
+        ldrh r1, [r2, #4]
+        tst r1, #0x22
+        beq original
+        @ The Rockers and Rockers 2 scenes share this vtable in overlay 33.
+        ldr r1, scene
+        ldr r3, [r1]
+        ldr r2, initializer
+        cmp r3, r2
+        ldreq r3, [r1, #0x14]
+        ldreq r2, dispatcher
+        cmpeq r3, r2
+        bne original
+        @ A held mute can precede the strum. Its contact age is not the
+        @ duration of the flick key. The native pen guard runs before us.
+        ldr r1, [r8, #0x14]
+        cmp r1, #128
+        ldreq r1, [r8, #0x18]
+        cmpeq r1, #96
+        orreq r0, r0, #2
+    original:
+        pop {r1-r3}
+        b 0x02038080
+    scene: .word 0x02289918
+    initializer: .word 0x02288a0c
+    dispatcher: .word 0x02288d7c
+        """)
+
+
 def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
     extension_address = ARM9_EXTENSION_RAM
     cursor_flag_placeholder = (0x0228F218).to_bytes(4, 'little')
@@ -4982,6 +5033,7 @@ def apply_extra_menu_patches(rom: bytearray, native_event_tail: bytes) -> None:
         extension = (extension[:offset] + assemble(call, f'bl 0x{help_entries["publish"]:08x}')
                      + extension[offset+4:])
     extension += help_code
+    extension += apply_rockers_short_flick(rom, extension_address + len(extension))
     expected_address = install_arm9_extension(rom, extension)
     if expected_address != extension_address:
         raise ValueError(

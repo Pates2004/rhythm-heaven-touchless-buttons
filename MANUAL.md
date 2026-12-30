@@ -71,6 +71,8 @@ after the title, use A and B separately.
 | --- | --- |
 | Touchless tap or hold | A, Y, Up or Down; release to lift |
 | Touchless flick | B or Left |
+| Glee Club in Remix 9 and Remix 10 | Hold A to keep the singer quiet. Release A on the cue. B and Left are flicks, even when held. |
+| Rockers and Rockers 2 | Tap or hold A to mute. Press B or Left to strum. A quick press also works while you hold A. |
 | Continuous slide, rub or shake | Hold A and repeatedly press and release X while keeping A held |
 | Ordinary introductory text | A advances |
 | Tutorial with a visible Skip control | Select activates Skip; mandatory practice is not bypassed |
